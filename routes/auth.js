@@ -51,10 +51,47 @@ router.post('/send-otp', async (req, res) => {
             to: email,
             subject: 'Your Kindred Verification Code',
             html: `
-                <div style="font-family: sans-serif; text-align: center; padding: 40px;">
-                    <h2 style="color: #333;">Your Kindred Verification Code</h2>
-                    <p style="color: #555;">Please use the following code to complete your registration. This code will expire in 10 minutes.</p>
-                    <p style="font-size: 24px; font-weight: bold; color: #E96443; letter-spacing: 2px; margin: 20px 0;">${otp}</p>
+                <div style="font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); padding: 0; margin: 0;">
+                    <div style="max-width: 600px; margin: 0 auto; background: #ffffff;">
+                        <!-- Header -->
+                        <div style="background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); padding: 40px 20px; text-align: center;">
+                            <h1 style="color: #ffffff; margin: 0; font-size: 28px; font-weight: 600;">Kindred</h1>
+                            <p style="color: rgba(255, 255, 255, 0.9); margin: 8px 0 0 0; font-size: 14px; letter-spacing: 1px;">VERIFICATION CODE</p>
+                        </div>
+                        
+                        <!-- Main Content -->
+                        <div style="padding: 40px 30px;">
+                            <h2 style="color: #2d3748; margin: 0 0 16px 0; font-size: 24px; font-weight: 600;">Welcome!</h2>
+                            <p style="color: #718096; margin: 0 0 24px 0; font-size: 16px; line-height: 1.6;">
+                                Thank you for signing up. To complete your registration and verify your email address, please use the code below:
+                            </p>
+                            
+                            <!-- OTP Code Box -->
+                            <div style="background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%); border-radius: 8px; padding: 30px; text-align: center; margin: 32px 0;">
+                                <p style="color: #718096; margin: 0 0 12px 0; font-size: 14px; font-weight: 500; text-transform: uppercase; letter-spacing: 1px;">Your Verification Code</p>
+                                <p style="font-size: 36px; font-weight: 700; color: #667eea; margin: 0; letter-spacing: 4px; font-family: 'Courier New', monospace;">${otp}</p>
+                            </div>
+                            
+                            <!-- Info Box -->
+                            <div style="background: #f0f4ff; border-left: 4px solid #667eea; padding: 16px; border-radius: 4px; margin: 24px 0;">
+                                <p style="color: #4a5568; margin: 0; font-size: 14px;">
+                                    <strong style="color: #667eea;">⏱️ Code Expiration:</strong> This code will expire in <strong>10 minutes</strong>. Please don't share this code with anyone.
+                                </p>
+                            </div>
+                            
+                            <p style="color: #718096; margin: 24px 0 0 0; font-size: 14px; line-height: 1.6;">
+                                If you didn't request this code, please ignore this email or <a href="mailto:${process.env.EMAIL_USER}" style="color: #667eea; text-decoration: none; font-weight: 600;">contact us</a>.
+                            </p>
+                        </div>
+                        
+                        <!-- Footer -->
+                        <div style="background: #f7fafc; padding: 24px 30px; border-top: 1px solid #e2e8f0; text-align: center;">
+                            <p style="color: #a0aec0; margin: 0; font-size: 12px; line-height: 1.6;">
+                                © 2026 Kindred. All rights reserved.<br/>
+                                <a href="#" style="color: #667eea; text-decoration: none;">Privacy Policy</a> • <a href="#" style="color: #667eea; text-decoration: none;">Terms of Service</a>
+                            </p>
+                        </div>
+                    </div>
                 </div>
             `
         };
