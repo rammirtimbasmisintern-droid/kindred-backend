@@ -1,25 +1,13 @@
 const express = require("express");
 const router = express.Router();
 const { v4: uuidv4 } = require("uuid");
-const nodemailer = require("nodemailer");
+const sgMail = require('@sendgrid/mail');
 const User = require("../models/User");
 const Invite = require("../models/Invite");
 const bcrypt = require('bcryptjs');
 
-// --- Nodemailer Transporter Setup ---
-const transporter = nodemailer.createTransport({
-  service: "gmail",
-  auth: {
-    user: process.env.EMAIL_USER,
-    pass: process.env.EMAIL_PASS,
-  },
-  connectionTimeout: 10000,
-  socketTimeout: 10000,
-  pool: {
-    maxConnections: 5,
-    maxMessages: 100
-  }
-});
+// --- SendGrid Setup ---
+sgMail.setApiKey(process.env.SENDGRID_API_KEY);
 
 // @route   GET /partners/invite/status/:inviterId
 // @desc    Check if a user has a pending invite and get details
@@ -62,8 +50,8 @@ router.post("/invite", async (req, res) => {
     const newInvite = new Invite({ inviterId, inviteeEmail, token });
     await newInvite.save();
 
-    const mailOptions = {
-      from: `"Kindred App" <${process.env.EMAIL_USER}>`,
+    const msg = {
+      from: process.env.SENDGRID_FROM_EMAIL,
       to: inviteeEmail,
       subject: `${inviter.name} has invited you to Kindred!`,
       html: `
@@ -117,7 +105,7 @@ router.post("/invite", async (req, res) => {
                 </div>
             `
     };
-    await transporter.sendMail(mailOptions);
+    await sgMail.send(msg);
 
     res.status(200).json({
       message: `An invitation has been sent to ${inviteeEmail}.`,

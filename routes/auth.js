@@ -4,7 +4,7 @@ const router = express.Router();
 const { OAuth2Client } = require('google-auth-library');
 const jwt = require('jsonwebtoken');
 const bcrypt = require('bcryptjs');
-const nodemailer = require('nodemailer');
+const sgMail = require('@sendgrid/mail');
 const User = require('../models/User');
 const Invite = require('../models/Invite');
 const Otp = require('../models/Otp'); // <-- Import the new OTP model
@@ -12,20 +12,8 @@ const { cleanUserObject } = require('../utils/dataCleaner');
 
 const client = new OAuth2Client(process.env.GOOGLE_CLIENT_ID);
 
-// --- Nodemailer Transporter Setup ---
-const transporter = nodemailer.createTransport({
-    service: 'gmail',
-    auth: {
-        user: process.env.EMAIL_USER,
-        pass: process.env.EMAIL_PASS
-    },
-    connectionTimeout: 10000,
-    socketTimeout: 10000,
-    pool: {
-        maxConnections: 5,
-        maxMessages: 100
-    }
-});
+// --- SendGrid Setup ---
+sgMail.setApiKey(process.env.SENDGRID_API_KEY);
 
 
 // @route   POST /auth/send-otp
@@ -52,8 +40,8 @@ router.post('/send-otp', async (req, res) => {
         await newOtp.save();
 
         // --- Email Content ---
-        const mailOptions = {
-            from: process.env.EMAIL_USER,
+        const msg = {
+            from: process.env.SENDGRID_FROM_EMAIL,
             to: email,
             subject: 'Your Kindred Verification Code',
             html: `
@@ -103,7 +91,7 @@ router.post('/send-otp', async (req, res) => {
         };
 
         // Send the email
-        await transporter.sendMail(mailOptions);
+        await sgMail.send(msg);
 
         res.status(200).json({ message: 'An OTP has been sent to your email.' });
 
