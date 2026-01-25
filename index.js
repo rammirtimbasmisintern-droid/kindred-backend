@@ -4,6 +4,7 @@ const express = require("express");
 const admin = require("firebase-admin");
 const mongoose = require("mongoose");
 const cors = require("cors");
+const cron = require("node-cron");
 const authRoute = require("./routes/auth");
 const partnersRoute = require("./routes/partners"); // Import the new route
 const { setupWebSocket } = require("./routes/chat");
@@ -55,6 +56,11 @@ app.use("/interactions", interactionsRoute);
 app.use("/kindred-mail", kindredMailRoute);
 app.use("/api/albums", albumRoute);
 
+// 🔧 Health check endpoint (used by cron job to keep server awake)
+app.get("/health", (req, res) => {
+  res.status(200).json({ status: "OK", timestamp: new Date().toISOString() });
+});
+
 // 5️⃣ Connect to MongoDB
 mongoose
   .connect(process.env.MONGO_URI)
@@ -71,3 +77,16 @@ const server = app.listen(PORT, "0.0.0.0", () => {
 });
 
 setupWebSocket(server);
+
+// 7️⃣ Cron job to keep server awake on Render (prevent sleep on inactivity)
+// Runs every 14 minutes to ping the health endpoint
+const SELF_URL = process.env.SELF_URL || `http://localhost:${PORT}`;
+cron.schedule("*/14 * * * *", async () => {
+  try {
+    const response = await fetch(`${SELF_URL}/health`);
+    const data = await response.json();
+    console.log(`[CRON] Keep-alive ping successful at ${data.timestamp}`);
+  } catch (error) {
+    console.error("[CRON] Keep-alive ping failed:", error.message);
+  }
+});
