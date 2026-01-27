@@ -24,16 +24,17 @@ function sendSystemUpdate(targetUserId, payload) {
   }
 }
 
- const sendMessageToUser = (userId, message) => {
-    const client = clients.get(userId);
-    if (client && client.readyState === WebSocket.OPEN) {
-        console.log(`Sending WebSocket message to ${userId}:`, message);
-        client.send(JSON.stringify(message));
-    } else {
-        console.log(`Could not send WebSocket message: User ${userId} is not connected.`);
-    }
+const sendMessageToUser = (userId, message) => {
+  const client = clients.get(userId);
+  if (client && client.readyState === WebSocket.OPEN) {
+    console.log(`Sending WebSocket message to ${userId}:`, message);
+    client.send(JSON.stringify(message));
+  } else {
+    console.log(
+      `Could not send WebSocket message: User ${userId} is not connected.`,
+    );
+  }
 };
-
 
 function setupWebSocket(server) {
   const wss = new WebSocket.Server({ server });
@@ -147,8 +148,39 @@ function setupWebSocket(server) {
         // Relay the saved message to the receiver and back to the sender
         const receiverSocket = clients.get(receiverId);
         if (receiverSocket && receiverSocket.readyState === WebSocket.OPEN) {
+          // User is ONLINE: Send via WebSocket
           receiverSocket.send(JSON.stringify(newMessage));
+        } else {
+          // User is OFFLINE: Send a push notification via FCM
+          console.log(
+            `User ${receiverId} is offline. Sending FCM notification.`,
+          );
+          try {
+            const receiver = await User.findById(receiverId);
+            if (receiver && receiver.fcmToken) {
+              const payload = {
+                data: {
+                  title: `New message from ${sender.name}`,
+                  body: newMessage.text,
+                },
+              };
+
+              const options = {
+                priority: "high",
+              };
+
+              // Send the FCM message
+              await admin
+                .messaging()
+                .sendToDevice(receiver.fcmToken, payload, options);
+              console.log("Successfully sent FCM message.");
+            }
+          } catch (fcmError) {
+            console.error("Error sending FCM message:", fcmError);
+          }
         }
+
+        // Finally, send the message back to the original sender to confirm it was handled
         ws.send(JSON.stringify(newMessage));
       } catch (err) {
         console.error("Error processing message:", err);
