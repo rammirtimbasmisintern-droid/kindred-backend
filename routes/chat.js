@@ -36,7 +36,7 @@ const sendMessageToUser = (userId, message) => {
   }
 };
 
-function setupWebSocket(server) {
+function setupWebSocket(server, admin) {
   const wss = new WebSocket.Server({ server });
 
   // This maps a user's ID to their live WebSocket connection

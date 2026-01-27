@@ -86,7 +86,7 @@ const server = app.listen(PORT, "0.0.0.0", () => {
   );
 });
 
-setupWebSocket(server);
+setupWebSocket(server, admin);
 
 // 7️⃣ Cron job to keep server awake on Render (prevent sleep on inactivity)
 // Runs every 14 minutes to ping the health endpoint
