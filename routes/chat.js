@@ -158,18 +158,25 @@ function setupWebSocket(server, admin) {
           try {
             const receiver = await User.findById(receiverId);
             if (receiver && receiver.fcmToken) {
-              // Send the FCM message using the modern Firebase Admin SDK v9+ method
-              await admin.messaging().send({
-                token: receiver.fcmToken,
+              const message = {
                 notification: {
                   title: `New message from ${sender.name}`,
                   body: newMessage.text,
                 },
-                android: {
-                  priority: "high",
+                token: receiver.fcmToken,
+                data: {
+                  messageId: newMessage._id.toString(),
                 },
-              });
-              console.log("Successfully sent FCM message.");
+              };
+              admin
+                .messaging()
+                .send(message)
+                .then((response) => {
+                  console.log("Successfully sent FCM notification:", response);
+                })
+                .catch((error) => {
+                  console.error("Error sending FCM notification:", error);
+                });
             }
           } catch (fcmError) {
             console.error("Error sending FCM message:", fcmError);
