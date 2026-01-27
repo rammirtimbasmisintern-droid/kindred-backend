@@ -49,9 +49,16 @@ router.get("/:id", async (req, res) => {
 // @route   PUT /users/profile
 // @desc    Update a user's own profile details
 router.put("/profile", async (req, res) => {
-  // We get the userId from the request body.
-  // In a real app, this would come from a secure JWT token.
-  const { userId, birthday, mood, interests, anniversary } = req.body;
+  // Destructure all the fields from the request body
+  const {
+    userId,
+    birthday,
+    mood,
+    interests,
+    anniversary,
+    picture, // <-- Add this
+    coverPhoto, // <-- Add this
+  } = req.body;
 
   if (!userId) {
     return res
@@ -71,10 +78,13 @@ router.put("/profile", async (req, res) => {
     if (mood !== undefined) user.mood = mood;
     if (interests !== undefined) user.interests = interests;
     
-     if (anniversary !== undefined) {
+    // Add these checks for picture and coverPhoto
+    if (picture !== undefined) user.picture = picture;
+    if (coverPhoto !== undefined) user.coverPhoto = coverPhoto;
+
+    if (anniversary !== undefined) {
       user.anniversary = anniversary;
       
-      // If the user has a partner, update their anniversary as well.
       if (user.partnerId) {
         await User.updateOne(
           { _id: user.partnerId },
@@ -85,7 +95,7 @@ router.put("/profile", async (req, res) => {
 
     const updatedUser = await user.save();
 
-    res.json(cleanUserObject(updatedUser)); // Return the full, updated user object
+    res.json(cleanUserObject(updatedUser));
   } catch (err) {
     console.error("Update profile error:", err);
     res.status(500).send("Server Error");
