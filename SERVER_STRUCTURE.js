@@ -21,6 +21,7 @@
  * │   ├── Album.js                      (Photo album schema)
  * │   ├── Image.js                      (Image schema for albums)
  * │   └── KindredMail.js                (Scheduled letter schema)
+ * │   ├── Event.js                      (Events and tasks schema)
  * ├── routes/                           (API endpoints)
  * │   ├── auth.js
  * │   ├── chat.js                       (WebSocket server)
@@ -33,7 +34,8 @@
  * │   ├── privacy.js
  * │   ├── interactions.js               (Interaction events - hugs, etc.)
  * │   ├── albums.js                     (Photo album endpoints)
- * │   └── kindredMail.js                (Scheduled letter endpoints)
+ * │   ├── kindredMail.js                (Scheduled letter endpoints)
+ * │   └── events.js                     (Events and tasks with reminders)
  * ├── uploads/                          (User uploaded files)
  * ├── utils/                            (Utility functions)
  * │   └── dataCleaner.js
@@ -329,6 +331,38 @@ kindredMailSchema.pre('find', async function() {
 });
 
 module.exports = mongoose.model('KindredMail', kindredMailSchema);
+
+*/
+
+// ───────────────────────────────────────────────────────────────────────────────────
+// FILE: models/Event.js
+// DESCRIPTION: Event and task schema with reminders for shared calendar
+// ───────────────────────────────────────────────────────────────────────────────────
+/*
+
+const mongoose = require('mongoose');
+
+const eventSchema = new mongoose.Schema({
+    partnershipId: { type: String, required: true, index: true }, // Links to partnership
+    type: { type: String, enum: ['Event', 'Task'], required: true }, // Event or Task type
+    title: { type: String, required: true },
+    description: { type: String }, // Optional description
+    date: { type: String, required: true }, // Format: "YYYY-MM-DD"
+    time: { type: String, required: true }, // Format: "HH:MM"
+    status: { 
+        type: String, 
+        enum: ['To Do', 'Done'], 
+        default: 'To Do' // Task completion status
+    },
+    addedBy: {
+        _id: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+        name: { type: String, required: true } // Who added this event/task
+    },
+    createdAt: { type: Date, default: Date.now },
+    updatedAt: { type: Date, default: Date.now }
+});
+
+module.exports = mongoose.model('Event', eventSchema);
 
 */
 
@@ -687,6 +721,122 @@ FCM TOKEN REQUIREMENT:
   - User model must have fcmToken field
   - Token is used to send push notifications
   - Missing token will skip notification (error logged, not fatal)
+
+*/
+
+// ───────────────────────────────────────────────────────────────────────────────────
+// FILE: routes/events.js
+// DESCRIPTION: Shared calendar with events and tasks, automatic FCM reminders
+// ENDPOINTS:
+//   - GET /api/events/:userId → Get all events for partnership
+//   - POST /api/events → Create a new event or task
+//   - PUT /api/events/:eventId/status → Update task status
+// ───────────────────────────────────────────────────────────────────────────────────
+/*
+
+KEY FUNCTIONALITY:
+  ✓ Create and manage shared events and tasks between partners
+  ✓ Background scheduler runs every 30 minutes automatically (no app open needed)
+  ✓ Automatic FCM notifications when events are near (within 24 hours)
+  ✓ Send notifications when new event/task is added
+  ✓ Send notifications when task status is updated
+  ✓ Both partners receive all notifications automatically
+  ✓ Event type can be 'Event' or 'Task' with status tracking
+  ✓ Prevents duplicate reminders (tracks sent reminders)
+
+BACKGROUND SCHEDULER:
+  - Uses node-cron to run every 30 minutes automatically
+  - Runs independently in the background
+  - Checks database for upcoming events (status: 'To Do', within 24 hours)
+  - Sends FCM reminders even if app is closed
+  - Prevents duplicate reminders using in-memory set
+  - Starts automatically when server starts
+
+GET EVENTS ENDPOINT:
+  GET /api/events/:userId
+  Response: Array of Event objects sorted by date and time
+  Status: 200 (success), 404 (user/partner not found), 500 (error)
+  
+  Behavior:
+    1. Fetches all events for the partnership
+    2. Returns current events (reminders already sent by background scheduler)
+
+CREATE EVENT ENDPOINT:
+  POST /api/events
+  Body: { userId: "USER_ID", type: "Event" | "Task", title: "...", description?: "...", date: "YYYY-MM-DD", time: "HH:MM" }
+  
+  Response: Created Event object
+  Status: 201 (success), 404 (user/partner not found), 500 (error)
+  
+  Behavior:
+    1. Creates new event/task in partnership
+    2. Sends FCM notification to partner with event details
+    3. Notification includes: who added it, title, and scheduled time
+
+EXAMPLE REQUEST:
+  {
+    userId: "507f1f77bcf86cd799439010",
+    type: "Event",
+    title: "Anniversary Dinner",
+    date: "2026-02-14",
+    time: "19:00",
+    description: "Reservation at that Italian place"
+  }
+
+UPDATE STATUS ENDPOINT:
+  PUT /api/events/:eventId/status
+  Body: { status: "To Do" | "Done", userId?: "USER_ID" }
+  
+  Response: Updated Event object
+  Status: 200 (success), 404 (event not found), 500 (error)
+  
+  Behavior:
+    1. Updates task status
+    2. If userId provided, sends FCM notification to partner
+    3. Notification includes who updated it and new status
+
+FCM NOTIFICATIONS:
+
+1. WHEN NEW EVENT/TASK IS CREATED:
+   - Title: "New {Event|Task} Added"
+   - Body: "{User Name} added a new {event|task}: \"{Title}\" on {Date/Time}"
+   - Data includes: eventId, type, title, date, time, addedBy
+   - Sent immediately to partner
+
+2. WHEN EVENT IS NEAR (within 24 hours) - AUTOMATIC SCHEDULER:
+   - Title: "{Event|Task} Reminder"
+   - Body: "{Title} is coming up at {Date/Time}"
+   - Data includes: eventId, type, title, date, time
+   - Sent to BOTH partners automatically every 30 minutes
+   - Sent EVEN IF APP IS CLOSED (background scheduler)
+   - Only sent once per event (duplicate prevention)
+
+3. WHEN TASK STATUS CHANGES:
+   - Title: "{Event|Task} Status Updated"
+   - Body: "{User Name} marked \"{Title}\" as {Status}"
+   - Data includes: eventId, type, title, status, updatedBy
+   - Sent immediately to partner
+
+SCHEDULER DETAILS:
+  - Runs every 30 minutes automatically
+  - Checks all events with status "To Do"
+  - Sends reminders for events within 24 hours
+  - Prevents duplicate notifications using in-memory set
+  - Works even when no users are connected
+  - Logs all activity to console
+
+PARTNERSHIP ID:
+  - Formula: [userId, partnerId].sort().join('_')
+  - Ensures both partners see same events
+  - Used to extract both partner IDs from event
+
+EVENT TYPES:
+  - Event: Calendar event with date and time
+  - Task: To-do item with completion status
+
+STATUS VALUES:
+  - "To Do": Task not yet completed (eligible for reminders)
+  - "Done": Task completed (no reminders sent)
 
 */
 
@@ -1221,6 +1371,29 @@ PUT /privacy/settings
 
 */
 
+/*
+
+EVENTS & TASKS (routes/events.js)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+GET /api/events/:userId
+  Response: Array of Event objects sorted by date/time
+  Status: 200 (success), 404 (user/partner not found), 500 (error)
+  Behavior: Checks for events within 24 hours and sends FCM reminders to both partners
+
+POST /api/events
+  Body: { userId, type: "Event"|"Task", title, description?, date: "YYYY-MM-DD", time: "HH:MM" }
+  Response: Created Event object
+  Status: 201 (success), 404 (user/partner not found), 500 (error)
+  Behavior: Sends FCM notification to partner about new event/task
+
+PUT /api/events/:eventId/status
+  Body: { status: "To Do"|"Done", userId? }
+  Response: Updated Event object
+  Status: 200 (success), 404 (event not found), 500 (error)
+  Behavior: Updates status and sends FCM notification to partner if userId provided
+
+*/
+
 // ═══════════════════════════════════════════════════════════════════════════════════
 // 📋 MONGODB COLLECTIONS SCHEMA
 // ═══════════════════════════════════════════════════════════════════════════════════
@@ -1362,6 +1535,27 @@ COLLECTION: kindredmails
 │ }                                                                   │
 └─────────────────────────────────────────────────────────────────────┘
 
+COLLECTION: events
+┌─────────────────────────────────────────────────────────────────────┐
+│ {                                                                   │
+│   _id: ObjectId,                                                    │
+│   partnershipId: String (required, indexed),                        │
+│   type: String enum ['Event', 'Task'] (required),                   │
+│   title: String (required),                                         │
+│   description: String (nullable),                                   │
+│   date: String (required, format: "YYYY-MM-DD"),                    │
+│   time: String (required, format: "HH:MM"),                         │
+│   status: String enum ['To Do', 'Done'] (default: 'To Do'),         │
+│   addedBy: {                                                        │
+│     _id: ObjectId (ref: 'User', required),                          │
+│     name: String (required)                                         │
+│   },                                                                │
+│   createdAt: Date (auto-set on creation),                           │
+│   updatedAt: Date (auto-set on update),                             │
+│   __v: Number (version control)                                     │
+│ }                                                                   │
+└─────────────────────────────────────────────────────────────────────┘
+
 */
 
 // ═══════════════════════════════════════════════════════════════════════════════════
@@ -1434,6 +1628,10 @@ module.exports = { /* Server Structure Documentation */ };
 1️⃣1️⃣ SCHEDULED LETTERS?
    → See routes/kindredMail.js for time-delayed message delivery
    → Integrates Firebase Cloud Messaging (FCM) for notifications
+
+🔢 SHARED CALENDAR & EVENTS?
+   → See routes/events.js for event/task management
+   → Automatic FCM reminders when events are near (24-hour window)
 
 🔢 DEPLOYMENT?
    → Ensure MongoDB URI is correct
@@ -1511,6 +1709,13 @@ SCHEDULED LETTERS (KindredMail):
   - Letters locked until delivery time
   - Auto-updates status via MongoDB pre-find hook
   - Uses Firebase Cloud Messaging for notifications
+
+SHARED CALENDAR (Events):
+  - Events and Tasks visible to both partners
+  - Automatic FCM reminders 24 hours before event
+  - Task status tracking (To Do / Done)
+  - Notifications sent when event is created or status changes
+  - Sorted by date and time for easy viewing
 
 ═════════════════════════════════════════════════════════════════════════════════════
 */
