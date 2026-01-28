@@ -95,10 +95,10 @@ const startEventReminderScheduler = () => {
                             notificationBody,
                             {
                                 eventId: event._id.toString(),
-                                type: event.type,
-                                title: event.title,
-                                date: event.date,
-                                time: event.time
+                                type: String(event.type),
+                                title: String(event.title),
+                                date: String(event.date),
+                                time: String(event.time)
                             }
                         );
                     }
@@ -128,40 +128,8 @@ router.get('/:userId', async (req, res) => {
         const partnershipId = [user._id.toString(), user.partnerId.toString()].sort().join('_');
         const events = await Event.find({ partnershipId }).sort({ date: 1, time: 1 });
         
-        // Check for upcoming events and send notifications
-        for (const event of events) {
-            if (event.status === 'To Do' && isEventNear(event.date, event.time)) {
-                const formattedTime = formatEventTime(event.date, event.time);
-                const notificationBody = `${event.title} is coming up at ${formattedTime}`;
-                
-                // Send notification to both partners
-                await sendFCMNotification(
-                    user._id,
-                    `${event.type} Reminder`,
-                    notificationBody,
-                    {
-                        eventId: event._id.toString(),
-                        type: event.type,
-                        title: event.title,
-                        date: event.date,
-                        time: event.time
-                    }
-                );
-                
-                await sendFCMNotification(
-                    user.partnerId,
-                    `${event.type} Reminder`,
-                    notificationBody,
-                    {
-                        eventId: event._id.toString(),
-                        type: event.type,
-                        title: event.title,
-                        date: event.date,
-                        time: event.time
-                    }
-                );
-            }
-        }
+        // Background scheduler handles event reminders
+        // No need to send reminders here anymore
         
         res.status(200).json(events);
     } catch (error) {
@@ -198,11 +166,11 @@ router.post('/', async (req, res) => {
             notificationBody,
             {
                 eventId: newEvent._id.toString(),
-                type: newEvent.type,
-                title: newEvent.title,
-                date: newEvent.date,
-                time: newEvent.time,
-                addedBy: user.name
+                type: String(newEvent.type),
+                title: String(newEvent.title),
+                date: String(newEvent.date),
+                time: String(newEvent.time),
+                addedBy: String(user.name)
             }
         );
         
@@ -235,10 +203,10 @@ router.put('/:eventId/status', async (req, res) => {
                     notificationBody,
                     {
                         eventId: updatedEvent._id.toString(),
-                        type: updatedEvent.type,
-                        title: updatedEvent.title,
-                        status: status,
-                        updatedBy: user.name
+                        type: String(updatedEvent.type),
+                        title: String(updatedEvent.title),
+                        status: String(status),
+                        updatedBy: String(user.name)
                     }
                 );
             }
