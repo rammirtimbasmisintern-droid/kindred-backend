@@ -17,6 +17,7 @@ const privacyRoute = require("./routes/privacy");
 const interactionsRoute = require("./routes/interactions");
 const kindredMailRoute = require("./routes/kindredMail");
 const albumRoute = require("./routes/albums");
+const eventRoute = require("./routes/events");
 
 const serviceAccount = {
   type: "service_account",
@@ -65,6 +66,7 @@ app.use("/privacy", privacyRoute);
 app.use("/interactions", interactionsRoute);
 app.use("/kindred-mail", kindredMailRoute);
 app.use("/api/albums", albumRoute);
+app.use("/api/events", eventRoute);
 
 // 🔧 Health check endpoint (used by cron job to keep server awake)
 app.get("/health", (req, res) => {

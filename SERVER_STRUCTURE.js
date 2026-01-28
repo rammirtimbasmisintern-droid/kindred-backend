@@ -17,7 +17,10 @@
  * │   ├── Message.js
  * │   ├── Otp.js
  * │   ├── Invite.js
- * │   └── NamedLocation.js
+ * │   ├── NamedLocation.js
+ * │   ├── Album.js                      (Photo album schema)
+ * │   ├── Image.js                      (Image schema for albums)
+ * │   └── KindredMail.js                (Scheduled letter schema)
  * ├── routes/                           (API endpoints)
  * │   ├── auth.js
  * │   ├── chat.js                       (WebSocket server)
@@ -28,7 +31,9 @@
  * │   ├── appearance.js
  * │   ├── location.js
  * │   ├── privacy.js
- * │   └── interactions.js               (Interaction events - hugs, etc.)
+ * │   ├── interactions.js               (Interaction events - hugs, etc.)
+ * │   ├── albums.js                     (Photo album endpoints)
+ * │   └── kindredMail.js                (Scheduled letter endpoints)
  * ├── uploads/                          (User uploaded files)
  * ├── utils/                            (Utility functions)
  * │   └── dataCleaner.js
@@ -46,6 +51,7 @@ require('dotenv').config();
 const express = require('express');
 const mongoose = require('mongoose');
 const cors = require('cors');
+const admin = require('firebase-admin'); // Required for albums and kindredMail
 const authRoute = require('./routes/auth');
 const partnersRoute = require('./routes/partners');
 const {setupWebSocket} = require('./routes/chat');
@@ -56,6 +62,8 @@ const appearanceRoute = require('./routes/appearance');
 const locationRoute = require('./routes/location');
 const privacyRoute = require('./routes/privacy');
 const interactionsRoute = require('./routes/interactions');
+const albumsRoute = require('./routes/albums');
+const kindredMailRoute = require('./routes/kindredMail');
 
 const app = express();
 
@@ -79,6 +87,8 @@ app.use('/appearance', appearanceRoute);          // Appearance settings endpoin
 app.use('/location', locationRoute);              // Location sharing endpoints
 app.use('/privacy', privacyRoute);                // Privacy settings endpoints
 app.use('/interactions', interactionsRoute);      // Interaction events endpoints
+app.use('/api/albums', albumsRoute);              // Photo album endpoints
+app.use('/api/kindredMail', kindredMailRoute);    // Scheduled letter endpoints
 
 // MongoDB Connection
 mongoose.connect(process.env.MONGO_URI)
@@ -240,6 +250,85 @@ const namedLocationSchema = new mongoose.Schema({
 namedLocationSchema.index({ userId: 1, latitude: 1, longitude: 1 }, { unique: true });
 
 module.exports = mongoose.model('NamedLocation', namedLocationSchema);
+
+*/
+
+// ───────────────────────────────────────────────────────────────────────────────────
+// FILE: models/Album.js
+// DESCRIPTION: Album schema for shared photo albums between partner users
+// ───────────────────────────────────────────────────────────────────────────────────
+/*
+
+const mongoose = require('mongoose');
+
+const albumSchema = new mongoose.Schema({
+    name: { type: String, required: true },
+    partnershipId: { type: String, required: true, index: true }, // Unique ID for partnership
+    createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+    coverPhotoUrl: { type: String, default: null }, // First image added becomes cover
+    createdAt: { type: Date, default: Date.now }
+});
+
+module.exports = mongoose.model('Album', albumSchema);
+
+*/
+
+// ───────────────────────────────────────────────────────────────────────────────────
+// FILE: models/Image.js
+// DESCRIPTION: Image schema for storing images within albums
+// ───────────────────────────────────────────────────────────────────────────────────
+/*
+
+const mongoose = require('mongoose');
+
+const imageSchema = new mongoose.Schema({
+    albumId: { type: mongoose.Schema.Types.ObjectId, ref: 'Album', required: true, index: true },
+    uploadedBy: {
+        _id: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+        name: { type: String, required: true }
+    },
+    imageUrl: { type: String, required: true },
+    location: { type: String, default: null }, // Optional location where photo was taken
+    dateTaken: { type: Date, default: null }, // Optional date when photo was taken
+    createdAt: { type: Date, default: Date.now }
+});
+
+module.exports = mongoose.model('Image', imageSchema);
+
+*/
+
+// ───────────────────────────────────────────────────────────────────────────────────
+// FILE: models/KindredMail.js
+// DESCRIPTION: Scheduled letter schema for time-delayed message delivery
+// ───────────────────────────────────────────────────────────────────────────────────
+/*
+
+const mongoose = require('mongoose');
+
+const kindredMailSchema = new mongoose.Schema({
+    senderId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+    receiverId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+    subject: { type: String, required: true, trim: true },
+    message: { type: String, required: true },
+    deliveryDateTime: { type: Date, required: true, index: true }, // When letter will be delivered
+    status: {
+        type: String,
+        enum: ['scheduled', 'delivered', 'read'],
+        default: 'scheduled'
+    },
+    openedAt: { type: Date } // Tracks when letter was first opened
+}, { timestamps: true });
+
+// Auto-updates scheduled letters to 'delivered' when fetched after delivery time
+kindredMailSchema.pre('find', async function() {
+    const now = new Date();
+    await this.model.updateMany(
+        { status: 'scheduled', deliveryDateTime: { $lte: now } },
+        { $set: { status: 'delivered' } }
+    );
+});
+
+module.exports = mongoose.model('KindredMail', kindredMailSchema);
 
 */
 
@@ -483,6 +572,121 @@ WEBSOCKET PAYLOAD FORMAT:
     from: 'Sender Name',
     timestamp: '2026-01-24T10:30:00.000Z'
   }
+
+*/
+
+// ───────────────────────────────────────────────────────────────────────────────────
+// FILE: routes/albums.js
+// DESCRIPTION: Photo album management and image storage with Firebase integration
+// ENDPOINTS:
+//   - POST /api/albums → Create a new shared album
+//   - GET /api/albums/:userId → Get all albums for a partnership
+//   - POST /api/albums/:albumId/images → Add image to album
+//   - GET /api/albums/:albumId/images → Get all images in album
+//   - DELETE /api/albums → Delete albums and images from Firebase
+//   - DELETE /api/albums/:albumId/images → Delete specific images
+// ───────────────────────────────────────────────────────────────────────────────────
+/*
+
+KEY FUNCTIONALITY:
+  ✓ Create shared albums for partnerships
+  ✓ Upload images to Firebase Storage
+  ✓ Track image metadata (date taken, location, uploader)
+  ✓ Auto-set cover photo as first uploaded image
+  ✓ Bulk delete with Firebase file cleanup
+  ✓ PartnershipId ensures both partners access same albums
+  ✓ Firebase Admin SDK integration for storage management
+
+CREATE ALBUM ENDPOINT:
+  POST /api/albums
+  Body: { name: "Album Name", userId: "USER_ID" }
+  Response: Created Album object with partnershipId
+  Status: 201 (success), 404 (user or partner not found), 500 (error)
+
+GET ALBUMS ENDPOINT:
+  GET /api/albums/:userId
+  Response: Array of Album objects for this partnership, sorted by creation date (newest first)
+  Status: 200 (success), 404 (user or partner not found), 500 (error)
+
+ADD IMAGE ENDPOINT:
+  POST /api/albums/:albumId/images
+  Body: { imageUrl: "firebase_url", userId: "USER_ID", dateTaken?: Date, location?: String }
+  Response: Created Image object
+  Status: 201 (success), 400 (missing required fields), 404 (user not found), 500 (error)
+  Behavior: Auto-sets album cover if first image
+
+GET IMAGES ENDPOINT:
+  GET /api/albums/:albumId/images
+  Response: Array of Image objects for this album, sorted by creation date (newest first)
+  Status: 200 (success), 500 (error)
+
+DELETE ALBUMS ENDPOINT:
+  DELETE /api/albums
+  Body: { albumIds: ["ALBUM_ID_1", "ALBUM_ID_2"] }
+  Response: { message: "Albums and associated images deleted successfully." }
+  Status: 200 (success), 400 (invalid albumIds array), 500 (error)
+  Behavior: Deletes from Firebase Storage and MongoDB
+
+DELETE IMAGES ENDPOINT:
+  DELETE /api/albums/:albumId/images
+  Body: { imageIds: ["IMAGE_ID_1", "IMAGE_ID_2"] }
+  Response: { message: "Images deleted successfully." }
+  Status: 200 (success), 400 (invalid imageIds array), 404 (no matching images), 500 (error)
+  Behavior: Updates cover photo if deleted image was cover
+
+*/
+
+// ───────────────────────────────────────────────────────────────────────────────────
+// FILE: routes/kindredMail.js
+// DESCRIPTION: Scheduled letter delivery system with time-delayed messaging
+// ENDPOINTS:
+//   - POST /api/kindredMail/schedule → Schedule a letter for future delivery
+//   - GET /api/kindredMail/inbox/:userId → Fetch inbox with status-based redaction
+//   - PUT /api/kindredMail/mark-as-read/:letterId → Mark letter as read
+// ───────────────────────────────────────────────────────────────────────────────────
+/*
+
+KEY FUNCTIONALITY:
+  ✓ Schedule letters for future delivery between partners
+  ✓ Auto-lock scheduled letter content until delivery time
+  ✓ Send FCM push notifications when scheduled and when delivered
+  ✓ Track letter status: scheduled → delivered → read
+  ✓ Record opening timestamp
+  ✓ Automatic status updates via pre-find MongoDB hook
+  ✓ Requires Firebase Cloud Messaging (FCM) setup
+
+SCHEDULE LETTER ENDPOINT:
+  POST /api/kindredMail/schedule
+  Body: { senderId: "USER_ID", subject: "...", message: "...", deliveryDateTime: "2026-02-28T10:00:00Z" }
+  Response: Created KindredMail object with status='scheduled'
+  Status: 201 (success), 400 (missing fields), 404 (sender/partner not found), 500 (error)
+  Behavior: Sends FCM notification to recipient with delivery date
+
+GET INBOX ENDPOINT:
+  GET /api/kindredMail/inbox/:userId
+  Response: Array of KindredMail objects (scheduled letters have redacted content)
+  Status: 200 (success), 500 (error)
+  Behavior: Auto-updates scheduled letters past delivery time to 'delivered'
+
+MARK AS READ ENDPOINT:
+  PUT /api/kindredMail/mark-as-read/:letterId
+  Response: Updated KindredMail object with status='read', openedAt timestamp
+  Status: 200 (success), 404 (letter not found), 500 (error)
+
+STATUS FLOW:
+  scheduled → (auto-update when past deliveryDateTime) → delivered → (user opens) → read
+
+LETTER LOCKING:
+  - Scheduled letters show locked content in inbox
+  - Content unlock happens automatically:
+    a) Status updates to 'delivered' when delivery time passes
+    b) Client fetches inbox again and gets unlocked content
+    c) User can now read the full letter
+
+FCM TOKEN REQUIREMENT:
+  - User model must have fcmToken field
+  - Token is used to send push notifications
+  - Missing token will skip notification (error logged, not fatal)
 
 */
 
@@ -948,6 +1152,64 @@ PUT /location/name/:locationId
 
 /*
 
+PHOTO ALBUMS (routes/albums.js)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+POST /api/albums
+  Body: { name: "Album Name", userId: "USER_ID" }
+  Response: Created Album object with partnershipId
+  Status: 201 (success), 404 (user/partner not found), 500 (error)
+
+GET /api/albums/:userId
+  Response: Array of Album objects for partnership, sorted by creation date (newest first)
+  Status: 200 (success), 404 (user/partner not found), 500 (error)
+
+POST /api/albums/:albumId/images
+  Body: { imageUrl: "firebase_url", userId: "USER_ID", dateTaken?: Date, location?: String }
+  Response: Created Image object
+  Status: 201 (success), 400 (missing required fields), 404 (user not found), 500 (error)
+  Behavior: Auto-sets album cover if first image
+
+GET /api/albums/:albumId/images
+  Response: Array of Image objects for album, sorted by creation date (newest first)
+  Status: 200 (success), 500 (error)
+
+DELETE /api/albums
+  Body: { albumIds: ["ALBUM_ID_1", "ALBUM_ID_2"] }
+  Response: { message: "Albums and associated images deleted successfully." }
+  Status: 200 (success), 400 (invalid albumIds array), 500 (error)
+  Behavior: Deletes from Firebase Storage and MongoDB
+
+DELETE /api/albums/:albumId/images
+  Body: { imageIds: ["IMAGE_ID_1", "IMAGE_ID_2"] }
+  Response: { message: "Images deleted successfully." }
+  Status: 200 (success), 400 (invalid imageIds array), 404 (no matching images), 500 (error)
+  Behavior: Updates cover photo if deleted image was cover
+
+*/
+
+/*
+
+SCHEDULED LETTERS (routes/kindredMail.js)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+POST /api/kindredMail/schedule
+  Body: { senderId: "USER_ID", subject: "...", message: "...", deliveryDateTime: "2026-02-28T10:00:00Z" }
+  Response: Created KindredMail object with status='scheduled'
+  Status: 201 (success), 400 (missing fields), 404 (sender/partner not found), 500 (error)
+  Behavior: Sends FCM notification to recipient with delivery date
+
+GET /api/kindredMail/inbox/:userId
+  Response: Array of KindredMail objects (scheduled letters have redacted content)
+  Status: 200 (success), 500 (error)
+  Behavior: Auto-updates scheduled letters past delivery time to 'delivered'
+
+PUT /api/kindredMail/mark-as-read/:letterId
+  Response: Updated KindredMail object with status='read', openedAt timestamp
+  Status: 200 (success), 404 (letter not found), 500 (error)
+
+*/
+
+/*
+
 PRIVACY SETTINGS (routes/privacy.js)
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 PUT /privacy/settings
@@ -1052,6 +1314,54 @@ COLLECTION: namedlocations
 │ }                                                                   │
 └─────────────────────────────────────────────────────────────────────┘
 
+COLLECTION: albums
+┌─────────────────────────────────────────────────────────────────────┐
+│ {                                                                   │
+│   _id: ObjectId,                                                    │
+│   name: String (required),                                          │
+│   partnershipId: String (required, indexed),                        │
+│   createdBy: ObjectId (ref: 'User', required),                      │
+│   coverPhotoUrl: String (nullable, Firebase URL),                   │
+│   createdAt: Date (default: now),                                   │
+│   __v: Number (version control)                                     │
+│ }                                                                   │
+└─────────────────────────────────────────────────────────────────────┘
+
+COLLECTION: images
+┌─────────────────────────────────────────────────────────────────────┐
+│ {                                                                   │
+│   _id: ObjectId,                                                    │
+│   albumId: ObjectId (ref: 'Album', required, indexed),              │
+│   uploadedBy: {                                                     │
+│     _id: ObjectId (ref: 'User', required),                          │
+│     name: String (required)                                         │
+│   },                                                                │
+│   imageUrl: String (required, Firebase URL),                        │
+│   location: String (nullable, where photo was taken),               │
+│   dateTaken: Date (nullable, when photo was taken),                 │
+│   createdAt: Date (default: now),                                   │
+│   __v: Number (version control)                                     │
+│ }                                                                   │
+└─────────────────────────────────────────────────────────────────────┘
+
+COLLECTION: kindredmails
+┌─────────────────────────────────────────────────────────────────────┐
+│ {                                                                   │
+│   _id: ObjectId,                                                    │
+│   senderId: ObjectId (ref: 'User', required),                       │
+│   receiverId: ObjectId (ref: 'User', required),                     │
+│   subject: String (required, trimmed),                              │
+│   message: String (required),                                       │
+│   deliveryDateTime: Date (required, indexed),                       │
+│   status: String enum ['scheduled', 'delivered', 'read']            │
+│            (default: 'scheduled'),                                  │
+│   openedAt: Date (nullable, when letter was first read),            │
+│   createdAt: Date (auto-set on creation),                           │
+│   updatedAt: Date (auto-set on update),                             │
+│   __v: Number (version control)                                     │
+│ }                                                                   │
+└─────────────────────────────────────────────────────────────────────┘
+
 */
 
 // ═══════════════════════════════════════════════════════════════════════════════════
@@ -1066,6 +1376,9 @@ JWT_SECRET=your_jwt_secret_key_here
 GOOGLE_CLIENT_ID=your_google_client_id.apps.googleusercontent.com
 EMAIL_USER=your_gmail@gmail.com
 EMAIL_PASS=your_gmail_app_password
+FIREBASE_PROJECT_ID=your_firebase_project_id
+FIREBASE_PRIVATE_KEY=your_firebase_private_key
+FIREBASE_CLIENT_EMAIL=your_firebase_client_email
 
 */
 
@@ -1114,10 +1427,19 @@ module.exports = { /* Server Structure Documentation */ };
    → Check ENVIRONMENT VARIABLES REQUIRED section
    → Create .env file with required variables
 
-🔟 DEPLOYMENT?
+🔟 PHOTO ALBUMS?
+   → See routes/albums.js for album and image management
+   → Uses Firebase Storage for image files
+
+1️⃣1️⃣ SCHEDULED LETTERS?
+   → See routes/kindredMail.js for time-delayed message delivery
+   → Integrates Firebase Cloud Messaging (FCM) for notifications
+
+🔢 DEPLOYMENT?
    → Ensure MongoDB URI is correct
    → Set NODE_ENV=production if deployed
    → Configure email service for OTP and invitations
+   → Initialize Firebase Admin SDK for albums and letters
 
 ═════════════════════════════════════════════════════════════════════════════════════
 
@@ -1128,7 +1450,10 @@ models/
   ├── Message.js         → Chat messages, conversation threading
   ├── Otp.js            → Temporary OTP storage for email verification
   ├── Invite.js         → Partner invitation tokens and expiration
-  └── NamedLocation.js  → Saved location names (Home, Work, etc.)
+  ├── NamedLocation.js  → Saved location names (Home, Work, etc.)
+  ├── Album.js          → Shared photo albums for partnerships
+  ├── Image.js          → Images within albums with metadata
+  └── KindredMail.js    → Scheduled letters with delayed delivery
 
 routes/
   ├── auth.js           → Registration, login, Google OAuth, OTP flow
@@ -1140,7 +1465,9 @@ routes/
   ├── appearance.js     → Theme and background settings
   ├── location.js       → Location updates, partner tracking, named locations
   ├── privacy.js        → Privacy settings for location access control
-  └── interactions.js   → User interactions (hugs, gestures) via WebSocket
+  ├── interactions.js   → User interactions (hugs, gestures) via WebSocket
+  ├── albums.js         → Photo album management with Firebase storage
+  └── kindredMail.js    → Scheduled letter delivery and inbox management
 
 utils/
   └── dataCleaner.js    → Data cleaning and validation utilities
@@ -1173,6 +1500,17 @@ PARTNERSHIP:
   - Two users linked via partnerId field
   - One-to-one relationship only
   - Required for most features to work
+
+PARTNERSHIP ID (Albums):
+  - Formula: [userId, partnerId].sort().join('_')
+  - Ensures both partners access same albums
+  - Consistent regardless of creation order
+
+SCHEDULED LETTERS (KindredMail):
+  - Status flow: scheduled → delivered → read
+  - Letters locked until delivery time
+  - Auto-updates status via MongoDB pre-find hook
+  - Uses Firebase Cloud Messaging for notifications
 
 ═════════════════════════════════════════════════════════════════════════════════════
 */

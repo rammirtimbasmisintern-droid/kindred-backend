@@ -1,6 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const mongoose = require('mongoose');
+const admin = require('firebase-admin');
 const User = require('../models/User');
 const KindredMail = require('../models/KindredMail');
 
@@ -27,6 +28,52 @@ router.post('/schedule', async (req, res) => {
         });
 
         const savedMail = await newMail.save();
+        
+        // Send FCM notification to recipient
+        const recipient = await User.findById(sender.partnerId);
+        if (recipient && recipient.fcmToken) {
+            const scheduledDate = new Date(deliveryDateTime).toLocaleDateString();
+            const fcmMessage = {
+                notification: {
+                    title: 'Kindred Letter Scheduled',
+                    body: `${sender.name} scheduled a letter for ${scheduledDate}`,
+                },
+                token: recipient.fcmToken,
+                data: {
+                    letterId: savedMail._id.toString(),
+                    senderId: senderId,
+                    subject: subject,
+                },
+                android: {
+                    priority: 'high',
+                    notification: {
+                        sound: 'default',
+                        channelId: 'default',
+                    },
+                },
+                apns: {
+                    headers: {
+                        'apns-priority': '10',
+                    },
+                    payload: {
+                        aps: {
+                            sound: 'default',
+                            'content-available': 1,
+                        },
+                    },
+                },
+            };
+            admin
+                .messaging()
+                .send(fcmMessage)
+                .then((response) => {
+                    console.log('Successfully sent letter scheduled notification:', response);
+                })
+                .catch((error) => {
+                    console.error('Error sending letter scheduled notification:', error);
+                });
+        }
+        
         res.status(201).json(savedMail);
 
     } catch (error) {
