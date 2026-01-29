@@ -6,6 +6,10 @@ const mongoose = require('mongoose');
 
 // Helper function to get a user's bucket list, creating it if it doesn't exist.
 const getOrCreateBucketList = async (userId) => {
+    // Ensure userId is a valid ObjectId to prevent errors
+    if (!mongoose.Types.ObjectId.isValid(userId)) {
+        throw new Error('Invalid user ID format');
+    }
     let bucketList = await BucketList.findOne({ userId });
     if (!bucketList) {
         bucketList = new BucketList({ userId, items: [] });
@@ -17,11 +21,8 @@ const getOrCreateBucketList = async (userId) => {
 // GET Endpoint: Fetch a specific user's bucket list
 router.get('/:userId', async (req, res) => {
     try {
-        // Use the helper function to get the bucket list for the requested user,
-        // creating it if it doesn't exist.
         const bucketList = await getOrCreateBucketList(req.params.userId);
         res.json(bucketList);
-
     } catch (error) {
         console.error('Error fetching bucket list:', error);
         res.status(500).json({ message: 'Server error: ' + error.message });
@@ -29,7 +30,8 @@ router.get('/:userId', async (req, res) => {
 });
 
 // POST Endpoint: Add a new item to a user's bucket list
-router.post('/item/:userId', async (req, res) => {
+// CORRECTED URL: /:userId/item
+router.post('/:userId/item', async (req, res) => {
     const { description } = req.body;
     if (!description) {
         return res.status(400).json({ message: 'Description is required' });
@@ -46,6 +48,7 @@ router.post('/item/:userId', async (req, res) => {
         };
 
         bucketList.items.push(newItem);
+        bucketList.markModified('items'); // Let Mongoose know the array has changed
         await bucketList.save();
 
         res.status(201).json(newItem);
@@ -57,7 +60,8 @@ router.post('/item/:userId', async (req, res) => {
 });
 
 // PUT Endpoint: Update an item's completion status
-router.put('/item/:userId/:itemId', async (req, res) => {
+// CORRECTED URL: /:userId/item/:itemId
+router.put('/:userId/item/:itemId', async (req, res) => {
     const { isCompleted } = req.body;
 
     try {
@@ -72,9 +76,10 @@ router.put('/item/:userId/:itemId', async (req, res) => {
         }
 
         item.isCompleted = isCompleted;
-        item.completedAt = isCompleted ? new Date() : undefined; // Set completion date or remove it
-
+        item.completedAt = isCompleted ? new Date() : undefined;
+        bucketList.markModified('items'); // Let Mongoose know the array has changed
         await bucketList.save();
+        
         res.json(item);
 
     } catch (error) {
@@ -84,15 +89,17 @@ router.put('/item/:userId/:itemId', async (req, res) => {
 });
 
 // DELETE Endpoint: Delete an item from a bucket list
-router.delete('/item/:userId/:itemId', async (req, res) => {
+// CORRECTED URL: /:userId/item/:itemId
+router.delete('/:userId/item/:itemId', async (req, res) => {
     try {
         const bucketList = await BucketList.findOneAndUpdate(
             { userId: req.params.userId },
-            { $pull: { items: { _id: req.params.itemId } } }
+            { $pull: { items: { _id: req.params.itemId } } },
+            { new: true } // This option is not strictly needed for the response but is good practice
         );
 
         if (!bucketList) {
-            return res.status(404).json({ message: 'Bucket list or item not found' });
+            return res.status(404).json({ message: 'Bucket list not found' });
         }
         
         res.status(200).json({ message: 'Item deleted successfully' });
