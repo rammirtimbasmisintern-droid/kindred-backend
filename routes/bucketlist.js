@@ -14,30 +14,16 @@ const getOrCreateBucketList = async (userId) => {
     return bucketList;
 };
 
-// GET Endpoint: Fetch both the user's and their partner's bucket lists
+// GET Endpoint: Fetch a specific user's bucket list
 router.get('/:userId', async (req, res) => {
     try {
-        const user = await User.findById(req.params.userId);
-        if (!user) {
-            return res.status(404).json({ message: 'User not found' });
-        }
-
-        // Get the current user's bucket list
-        const myBucketList = await getOrCreateBucketList(user._id);
-
-        let partnerBucketList = null;
-        if (user.partnerId) {
-            // If a partner exists, get their bucket list
-            partnerBucketList = await getOrCreateBucketList(user.partnerId);
-        }
-
-        res.json({
-            myBucketList,
-            partnerBucketList
-        });
+        // Use the helper function to get the bucket list for the requested user,
+        // creating it if it doesn't exist.
+        const bucketList = await getOrCreateBucketList(req.params.userId);
+        res.json(bucketList);
 
     } catch (error) {
-        console.error('Error fetching bucket lists:', error);
+        console.error('Error fetching bucket list:', error);
         res.status(500).json({ message: 'Server error: ' + error.message });
     }
 });
