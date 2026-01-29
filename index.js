@@ -68,7 +68,7 @@ app.use("/interactions", interactionsRoute);
 app.use("/kindred-mail", kindredMailRoute);
 app.use("/api/albums", albumRoute);
 app.use("/api/events", eventRoute);
-app.use("/api/bucketlist", bucketListRoute);
+app.use("/bucketlist", bucketListRoute);
 
 // 🔧 Health check endpoint (used by cron job to keep server awake)
 app.get("/health", (req, res) => {
