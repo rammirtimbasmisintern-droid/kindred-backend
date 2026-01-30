@@ -17,9 +17,7 @@ function sendSystemUpdate(targetUserId, payload) {
       return false;
     }
   } else {
-    console.log(
-      `Could not send system update: User ${targetUserId} is not connected.`,
-    );
+    console.log(`Could not send system update: User ${targetUserId} is not connected.`);
     return false;
   }
 }
@@ -30,9 +28,7 @@ const sendMessageToUser = (userId, message) => {
     console.log(`Sending WebSocket message to ${userId}:`, message);
     client.send(JSON.stringify(message));
   } else {
-    console.log(
-      `Could not send WebSocket message: User ${userId} is not connected.`,
-    );
+    console.log(`Could not send WebSocket message: User ${userId} is not connected.`);
   }
 };
 
@@ -40,8 +36,7 @@ function setupWebSocket(server, admin) {
   const wss = new WebSocket.Server({ server });
 
   wss.on("connection", async (ws, req) => {
-    const parameters = new url.URL(req.url, `http://${req.headers.host}`)
-      .searchParams;
+    const parameters = new url.URL(req.url, `http://${req.headers.host}`).searchParams;
     const userId = parameters.get("userId");
 
     if (!userId) {
@@ -70,98 +65,109 @@ function setupWebSocket(server, admin) {
     ws.on("message", async (message) => {
       try {
         const data = JSON.parse(message.toString());
-        // 1. Capture the temporary ID from the client. The client will send it in the "_id" field.
-        const { senderId, receiverId, text, _id: tempId } = data;
+        // Check for the incoming message type
+        const messageType = data.type;
 
-        const conversationId = [senderId, receiverId].sort().join("_");
-        const sender = await User.findById(senderId);
+        if (messageType === 'MESSAGE_READ') {
+            // This is a read receipt from a client
+            const { messageId } = data.payload;
+            const updatedMessage = await Message.findByIdAndUpdate(
+                messageId,
+                { status: 'read' },
+                { new: true }
+            );
 
-        if (
-          sender &&
-          sender.partnerId &&
-          sender.partnerId.toString() === receiverId
-        ) {
-          const lastMessage = await Message.findOne({ conversationId }).sort({
-            timestamp: -1,
-          });
-          let currentStreak = sender.streakInDays || 0;
-
-          if (lastMessage) {
-            const lastMessageDate = lastMessage.timestamp;
-            const now = new Date();
-            const isSameDay =
-              lastMessageDate.getFullYear() === now.getFullYear() &&
-              lastMessageDate.getMonth() === now.getMonth() &&
-              lastMessageDate.getDate() === now.getDate();
-
-            if (!isSameDay) {
-              const yesterday = new Date();
-              yesterday.setDate(now.getDate() - 1);
-              const isConsecutiveDay =
-                lastMessageDate.getFullYear() === yesterday.getFullYear() &&
-                lastMessageDate.getMonth() === yesterday.getMonth() &&
-                lastMessageDate.getDate() === yesterday.getDate();
-
-              currentStreak = isConsecutiveDay ? currentStreak + 1 : 1;
+            if (updatedMessage) {
+                // Notify the original sender that their message was read
+                const senderSocket = clients.get(updatedMessage.senderId.toString());
+                if (senderSocket && senderSocket.readyState === WebSocket.OPEN) {
+                    senderSocket.send(JSON.stringify({
+                        type: 'MESSAGE_READ',
+                        payload: { messageId: updatedMessage._id, status: 'read' }
+                    }));
+                }
             }
-          } else {
-            currentStreak = 1;
-          }
 
-          if (sender.streakInDays !== currentStreak) {
-            await User.updateMany(
-              { _id: { $in: [senderId, receiverId] } },
-              { streakInDays: currentStreak },
-            );
-            console.log(
-              `Streak for partners ${senderId} & ${receiverId} updated to ${currentStreak}`,
-            );
-          }
-        }
-
-        const newMessage = new Message({
-          conversationId,
-          senderId,
-          receiverId,
-          text,
-        });
-        await newMessage.save();
-
-        // 2. Create a response object that includes the echoed tempId.
-        const messagePayload = {
-          ...newMessage.toObject(),
-          tempId: tempId, // Echo the client's temporary ID
-        };
-
-        const receiverSocket = clients.get(receiverId);
-        if (receiverSocket && receiverSocket.readyState === WebSocket.OPEN) {
-          receiverSocket.send(JSON.stringify(messagePayload));
         } else {
-          console.log(
-            `User ${receiverId} is offline. Sending FCM notification.`,
-          );
-          try {
-            const receiver = await User.findById(receiverId);
-            if (receiver && receiver.fcmToken) {
-              const fcmMessage = {
-                notification: {
-                  title: `New message from ${sender.name}`,
-                  body: newMessage.text,
-                },
-                token: receiver.fcmToken,
-                data: {
-                  messageId: newMessage._id.toString(),
-                },
-              };
-              admin.messaging().send(fcmMessage);
-            }
-          } catch (fcmError) {
-            console.error("Error sending FCM message:", fcmError);
-          }
-        }
+            // This is a new chat message
+            const { senderId, receiverId, text, _id: tempId } = data;
 
-        // 3. Send the rich payload back to the sender as well.
-        ws.send(JSON.stringify(messagePayload));
+            // --- Streak Logic (unchanged) ---
+            const conversationId = [senderId, receiverId].sort().join("_");
+            const sender = await User.findById(senderId);
+            if (sender && sender.partnerId && sender.partnerId.toString() === receiverId) {
+                const lastMessage = await Message.findOne({ conversationId }).sort({ timestamp: -1 });
+                let currentStreak = sender.streakInDays || 0;
+                if (lastMessage) {
+                    const lastMessageDate = lastMessage.timestamp;
+                    const now = new Date();
+                    const isSameDay = lastMessageDate.getFullYear() === now.getFullYear() && lastMessageDate.getMonth() === now.getMonth() && lastMessageDate.getDate() === now.getDate();
+                    if (!isSameDay) {
+                        const yesterday = new Date();
+                        yesterday.setDate(now.getDate() - 1);
+                        const isConsecutiveDay = lastMessageDate.getFullYear() === yesterday.getFullYear() && lastMessageDate.getMonth() === yesterday.getMonth() && lastMessageDate.getDate() === yesterday.getDate();
+                        currentStreak = isConsecutiveDay ? currentStreak + 1 : 1;
+                    }
+                } else {
+                    currentStreak = 1;
+                }
+                if (sender.streakInDays !== currentStreak) {
+                    await User.updateMany({ _id: { $in: [senderId, receiverId] } }, { streakInDays: currentStreak });
+                }
+            }
+            // --- End of Streak Logic ---
+
+            const newMessage = new Message({
+                conversationId,
+                senderId,
+                receiverId,
+                text,
+                status: 'sent' // Default to 'sent'
+            });
+            await newMessage.save();
+            
+            // Create the payload that will be sent back to the sender for confirmation
+            const confirmationPayload = {
+              ...newMessage.toObject(),
+              tempId: tempId, // Echo the client's temporary ID
+            };
+
+            const receiverSocket = clients.get(receiverId);
+            if (receiverSocket && receiverSocket.readyState === WebSocket.OPEN) {
+                // 1. Receiver is online, so message is delivered
+                newMessage.status = 'delivered';
+                await newMessage.save();
+
+                // 2. Send the message to the receiver
+                receiverSocket.send(JSON.stringify(confirmationPayload));
+
+                // 3. Notify the original sender that the message was delivered
+                ws.send(JSON.stringify({
+                    type: 'MESSAGE_DELIVERED',
+                    payload: { messageId: newMessage._id, status: 'delivered' }
+                }));
+
+            } else {
+                // User is offline: Send a push notification
+                try {
+                    const receiver = await User.findById(receiverId);
+                    if (receiver && receiver.fcmToken) {
+                        const fcmMessage = {
+                            notification: { title: `New message from ${sender.name}`, body: newMessage.text },
+                            token: receiver.fcmToken,
+                            data: { messageId: newMessage._id.toString() },
+                        };
+                        await admin.messaging().send(fcmMessage);
+                    }
+                } catch (fcmError) {
+                    console.error("Error sending FCM message:", fcmError);
+                }
+            }
+
+            // Finally, send the message back to the sender to confirm it was handled
+            // This allows the client to match the tempId with the final _id
+            ws.send(JSON.stringify(confirmationPayload));
+        }
       } catch (err) {
         console.error("Error processing message:", err);
       }
