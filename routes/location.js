@@ -212,11 +212,29 @@ router.post('/geofence', async (req, res) => {
             }
         };
 
-        // 6. Send the notifications
-        const response = await admin.messaging().sendToDevice(tokens, payload);
-        console.log('Successfully sent geofence notification to devices:', response.results);
+        // 6. Send the notifications using the modern Admin SDK API
+        // sendMulticast accepts { tokens: [...], data: {...} } and returns a BatchResponse
+        const message = {
+            tokens: tokens,
+            data: payload.data
+        };
 
-        res.status(200).json({ message: 'Geofence notification processed.' });
+        const response = await admin.messaging().sendMulticast(message);
+        console.log('Geofence notification results:', {
+            successCount: response.successCount,
+            failureCount: response.failureCount
+        });
+
+        // Log individual failures for debugging
+        if (response.failureCount > 0) {
+            response.responses.forEach((resp, idx) => {
+                if (!resp.success) {
+                    console.error(`Failed to send to token ${tokens[idx]}:`, resp.error);
+                }
+            });
+        }
+
+        res.status(200).json({ message: 'Geofence notification processed.', successCount: response.successCount, failureCount: response.failureCount });
 
     } catch (error) {
         console.error('Error processing geofence event:', error);
