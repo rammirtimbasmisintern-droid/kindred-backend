@@ -1,5 +1,6 @@
 const express = require('express');
 const router = express.Router();
+const admin = require('firebase-admin'); // Import Firebase Admin to send notifications
 const User = require('../models/User');
 const NamedLocation = require('../models/NamedLocation');
 
@@ -20,9 +21,9 @@ router.put('/update', async (req, res) => {
 
         // SERVER-SIDE PRIVACY CHECK
         if (!user.privacySettings.partnerLocationAccessEnabled) {
-            return res.status(200).json({ 
+            return res.status(200).json({
                 message: 'Location update received but not stored due to privacy settings.',
-                location: user.location 
+                location: user.location
             });
         }
 
@@ -69,9 +70,9 @@ router.get('/partner/:userId', async (req, res) => {
 
         // Fetch named locations for both users from the database.
         const myNamedLocations = await NamedLocation.find({ userId: user._id, partnerId: partner._id });
-        
+
         // Only fetch partner's named locations if they are sharing their location
-        const partnerNamedLocations = canShareLocation 
+        const partnerNamedLocations = canShareLocation
             ? await NamedLocation.find({ userId: partner._id, partnerId: user._id })
             : [];
 
@@ -86,7 +87,7 @@ router.get('/partner/:userId', async (req, res) => {
             myNamedLocations: myNamedLocations, // <-- Correctly fetched data
             partnerNamedLocations: partnerNamedLocations // <-- Correctly fetched data
         };
-        
+
         res.status(200).json(response);
 
     } catch (error) {
@@ -154,6 +155,72 @@ router.put('/name/:locationId', async (req, res) => {
     } catch (error) {
         console.error('Error updating named location:', error);
         res.status(500).json({ message: 'Server error updating named location' });
+    }
+});
+
+// --- NEW ENDPOINT ---
+// POST /location/geofence
+// Handles geofence transition events from the mobile app and sends notifications.
+router.post('/geofence', async (req, res) => {
+    // The mobile app sends GeofenceTransitionRequest -> { geofenceId, transition }
+    const { geofenceId, transition } = req.body;
+
+    if (!geofenceId || !transition || !['ENTER', 'EXIT'].includes(transition)) {
+        return res.status(400).json({ message: 'Invalid request: requires geofenceId and a valid transition (ENTER/EXIT).' });
+    }
+
+    try {
+        // 1. Find the named location from the geofence ID
+        const namedLocation = await NamedLocation.findById(geofenceId);
+        if (!namedLocation) {
+            return res.status(404).json({ message: 'Named location not found.' });
+        }
+
+        // 2. Find the user who triggered the event and their partner
+        const user = await User.findById(namedLocation.userId);
+        const partner = await User.findById(namedLocation.partnerId);
+
+        if (!user || !partner) {
+            console.log(`User or partner not found for geofenceId: ${geofenceId}. Cannot send notification.`);
+            // Return 200 OK to prevent the client from retrying a non-recoverable error.
+            return res.status(200).json({ message: 'User/partner for this location no longer exist.' });
+        }
+
+        // 3. Construct the notification message
+        const transitionVerb = transition === 'ENTER' ? 'arrived at' : 'left';
+        const notificationTitle = 'Location Update';
+        const notificationBody = `${user.name} has ${transitionVerb} ${namedLocation.name}.`;
+
+        // 4. Gather the FCM tokens for both users
+        const tokens = [user.fcmToken, partner.fcmToken].filter(Boolean); // .filter(Boolean) removes null/undefined tokens
+
+        if (tokens.length === 0) {
+            console.log(`No FCM tokens found for users ${user._id} and ${partner._id}.`);
+            return res.status(200).json({ message: 'Geofence event received, but no devices to notify.' });
+        }
+
+        // 5. Define the payload for FCM
+        // The Android app's MyFirebaseMessagingService expects a "data" payload
+        const payload = {
+            data: {
+                title: notificationTitle,
+                body: notificationBody,
+                // You can add more custom data if the app needs it
+                type: 'location_alert',
+                geofenceId: geofenceId,
+                transition: transition
+            }
+        };
+
+        // 6. Send the notifications
+        const response = await admin.messaging().sendToDevice(tokens, payload);
+        console.log('Successfully sent geofence notification to devices:', response.results);
+
+        res.status(200).json({ message: 'Geofence notification processed.' });
+
+    } catch (error) {
+        console.error('Error processing geofence event:', error);
+        res.status(500).json({ message: 'Server error processing geofence event.' });
     }
 });
 
