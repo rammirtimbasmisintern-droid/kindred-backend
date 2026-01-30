@@ -7,10 +7,7 @@ const namedLocationSchema = new mongoose.Schema({
     latitude: { type: Number, required: true },
     longitude: { type: Number, required: true },
     icon: { type: String, default: '📍' },
-    createdAt: { type: Date, default: Date.now },
-    // --- ADD THESE NEW FIELDS ---
-    isGeofenceEnabled: { type: Boolean, default: false },
-    geofenceRadius: { type: Number, default: 500 } // Default radius in meters
+    createdAt: { type: Date, default: Date.now }
 });
 
 // Create a compound index to prevent a user from creating duplicate named locations for the same coordinates.

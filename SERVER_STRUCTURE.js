@@ -1,51 +1,147 @@
 /**
- * ═══════════════════════════════════════════════════════════════════════════════════
- * KINDRED BACKEND SERVER STRUCTURE & DOCUMENTATION
- * ═══════════════════════════════════════════════════════════════════════════════════
- * 
- * This file documents the complete structure of the Kindred backend server.
- * It includes all files from the main directory, models/, and routes/ folders.
- * 
- * 📁 DIRECTORY TREE:
- * ├── index.js                          (Main server entry point)
- * ├── package.json                      (Dependencies)
- * ├── package-lock.json                 (Dependency lock file)
- * ├── .env                              (Environment variables)
- * ├── SERVER_STRUCTURE.js               (This file - documentation)
- * ├── models/                           (Database schemas)
- * │   ├── User.js
- * │   ├── Message.js
- * │   ├── Otp.js
- * │   ├── Invite.js
- * │   ├── NamedLocation.js
- * │   ├── Album.js                      (Photo album schema)
- * │   ├── Image.js                      (Image schema for albums)
- * │   └── KindredMail.js                (Scheduled letter schema)
- * │   ├── Event.js                      (Events and tasks schema)
- * ├── routes/                           (API endpoints)
- * │   ├── auth.js
- * │   ├── chat.js                       (WebSocket server)
- * │   ├── chatApi.js
- * │   ├── partners.js
- * │   ├── users.js
- * │   ├── uploads.js
- * │   ├── appearance.js
- * │   ├── location.js
- * │   ├── privacy.js
- * │   ├── interactions.js               (Interaction events - hugs, etc.)
- * │   ├── albums.js                     (Photo album endpoints)
- * │   ├── kindredMail.js                (Scheduled letter endpoints)
- * │   └── events.js                     (Events and tasks with reminders)
- * ├── uploads/                          (User uploaded files)
- * ├── utils/                            (Utility functions)
- * │   └── dataCleaner.js
- * └── node_modules/                     (Dependencies)
- * 
- * ═══════════════════════════════════════════════════════════════════════════════════
+ * ───────────────────────────────────────────────────────────────────────────────
+ * KINDRED BACKEND — REFRESHED SERVER STRUCTURE & QUICK REFERENCE
+ * ───────────────────────────────────────────────────────────────────────────────
+ * Updated: 2026-01-30
+ *
+ * Summary: concise, accurate, and up-to-date reference for the project files,
+ * models, and routes. Keep this file brief — use it to quickly find files,
+ * endpoints, and implementation notes.
+ *
+ * Project root files:
+ * - `index.js`           (main server entry, Firebase admin init, route mounting)
+ * - `package.json`       (dependencies & scripts)
+ * - `.env`               (environment variables - see ENV section)
+ * - `uploads/`           (static storage for uploaded files)
+ * - `models/`            (Mongoose schemas)
+ * - `routes/`            (Express + WebSocket endpoints)
+ * - `utils/`             (helper utilities)
+ *
+ * ───────────────────────────────────────────────────────────────────────────────
+ * INDEX (high level)
+ * ─ index.js: sets up express, connects to MongoDB, initializes Firebase Admin,
+ *   mounts routes and starts a WebSocket server via `routes/chat.js`.
+ *   - Note: `setupWebSocket(server, admin)` is called so `admin` is available.
+ *
+ * ─ models/:
+ *   - `User.js`           → user profile, privacy settings, location, fcmToken
+ *   - `Message.js`        → conversation messages (status: sent/delivered/read)
+ *   - `Otp.js`            → short-lived OTPs for email verification (TTL 10m)
+ *   - `Invite.js`         → partner invitations with token/expiry
+ *   - `NamedLocation.js`  → named places (unique per user & coords)
+ *   - `Album.js`          → shared albums per partnershipId
+ *   - `Image.js`          → image metadata for albums
+ *   - `KindredMail.js`    → scheduled letters (scheduled/delivered/read)
+ *   - `Event.js`          → events/tasks with timestamps and reminders
+ *   - `BucketList.js`     → per-user bucket list
+ *
+ * ─ routes/: key endpoints (examples)
+ *   - `routes/auth.js`
+ *       • POST `/auth/send-otp`   → send verification OTP
+ *       • POST `/auth/register`   → register with name/email/password/otp
+ *       • POST `/auth/login`      → password login
+ *       • POST `/auth/google`     → Google ID token login/registration
+ *       • POST `/auth/change-password`
+ *
+ *   - `routes/chat.js` (WebSocket)
+ *       • Client connects to: `ws://HOST?userId=USER_ID`
+ *       • Handles chat messages, typing events, read receipts, streaks,
+ *         user online/offline updates and push notifications (FCM)
+ *
+ *   - `routes/chatApi.js`
+ *       • GET `/api/chat/history/:userId1/:userId2` → fetch conversation
+ *
+ *   - `routes/partners.js`
+ *       • GET `/partners/invite/status/:inviterId`
+ *       • POST `/partners/invite` (send invite email)
+ *       • POST `/partners/invite/cancel`
+ *       • POST `/partners/accept` (accept invite with token)
+ *       • POST `/partners/block`
+ *
+ *   - `routes/users.js`
+ *       • GET `/users/:id`           → public profile (password excluded)
+ *       • PUT `/users/profile`       → profile updates (birthday, mood, etc.)
+ *       • POST `/users/delete`       → full account delete (cascade cleanup)
+ *       • POST `/users/fcm-token`    → register device token for push
+ *
+ *   - `routes/uploads.js`
+ *       • POST `/uploads/profile`      → update profile image (Firebase URL)
+ *       • POST `/uploads/cover`        → update cover photo
+ *       • POST `/uploads/chat-wallpaper` → updates both partners
+ *       • POST `/uploads/my-day`       → add a temporary 'My Day' story
+ *
+ *   - `routes/appearance.js`
+ *       • PUT `/appearance/settings` → change theme or chat background, creates
+ *         a system message synced to partner
+ *
+ *   - `routes/location.js`
+ *       • PUT `/location/update`     → update current coords (respects privacy)
+ *       • GET `/location/partner/:userId` → fetch partner location/named places
+ *       • POST `/location/name`      → create a named location
+ *       • DELETE/PUT `/location/name/:locationId`
+ *
+ *   - `routes/privacy.js`
+ *       • PUT `/privacy/settings`    → update nested privacy settings (auth required)
+ *
+ *   - `routes/interactions.js`
+ *       • POST `/interactions/send`  → send dynamic interaction (Hug/Kiss/etc.),
+ *         sends FCM + in-app WebSocket animation
+ *
+ *   - `routes/albums.js`
+ *       • POST `/api/albums`         → create a partnership album
+ *       • GET `/api/albums/:userId`  → list partnership albums
+ *       • POST `/api/albums/:albumId/images` → add image metadata
+ *       • GET `/api/albums/:albumId/images`
+ *       • DELETE `/api/albums` and `/api/albums/:albumId/images`
+ *
+ *   - `routes/kindredMail.js`
+ *       • POST `/schedule`           → schedule a letter for partner delivery
+ *       • GET `/inbox/:userId`       → fetch inbox (scheduled letters redacted)
+ *       • PUT `/mark-as-read/:letterId`
+ *
+ *   - `routes/events.js`
+ *       • GET `/api/events/:userId`  → events/tasks for partnership
+ *       • POST `/api/events`         → create event/task (FCM notification)
+ *       • PUT `/api/events/:eventId/status` → update status and notify partner
+ *       • Background scheduler runs every 30 minutes to send reminders for
+ *         events within 24 hours (in-memory dedupe set)
+ *
+ *   - `routes/bucketlist.js`
+ *       • GET `/bucketlist/:userId`
+ *       • POST `/bucketlist/:userId/item`
+ *       • PUT/DELETE `/bucketlist/:userId/item/:itemId`
+ *
+ * ───────────────────────────────────────────────────────────────────────────────
+ * Important implementation notes & patterns:
+ * - Conversation ID: [userA, userB].sort().join('_') (consistent for both users)
+ * - Streaks: updated in `routes/chat.js` when partners message across days
+ * - Messages support `status` and `messageType` (user/system)
+ * - Scheduled letters are auto-updated (pre('find') hook) when delivery time passes
+ * - FCM is used for push notifications; `User.fcmToken` is required to receive them
+ * - `utils/dataCleaner.js` exports `cleanUserObject` to sanitize responses
+ *
+ * ENVIRONMENT VARS (required):
+ * - PORT, MONGO_URI, JWT_SECRET, SENDGRID_API_KEY, SENDGRID_FROM_EMAIL
+ * - GOOGLE_CLIENT_ID, FIREBASE_PROJECT_ID, FIREBASE_PRIVATE_KEY_ID,
+ *   FIREBASE_PRIVATE_KEY, FIREBASE_CLIENT_EMAIL, FIREBASE_STORAGE_BUCKET
+ *
+ * SCRIPTS & DEPENDENCIES (examples from package.json): express, mongoose,
+ * firebase-admin, node-cron, ws, multer, @sendgrid/mail, bcryptjs, jsonwebtoken
+ *
+ * ───────────────────────────────────────────────────────────────────────────────
+ * Quick tips:
+ * - Add routes by following existing route patterns (validation, error handling,
+ *   consistent response formats, use `utils/dataCleaner` for user responses)
+ * - Keep long-running/background tasks idempotent (events scheduler uses in-memory set)
+ * - Initialize `firebase-admin` in `index.js` and pass `admin` to modules that need it
+ *
+ * If you'd like, I can:
+ *  1) Add a short table of endpoints by HTTP method, or
+ *  2) Replace this file with a markdown README.md instead.
+ *
+ * ───────────────────────────────────────────────────────────────────────────────
  */
 
-// ═══════════════════════════════════════════════════════════════════════════════════
-// 📁 ROOT FILE: index.js (Main Entry Point)
 // ═══════════════════════════════════════════════════════════════════════════════════
 /*
 

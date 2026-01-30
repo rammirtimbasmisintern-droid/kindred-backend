@@ -132,33 +132,19 @@ router.delete('/name/:locationId', async (req, res) => {
 });
 
 // PUT /location/name/:locationId
-// --- REVISED AND MORE FLEXIBLE IMPLEMENTATION ---
 router.put('/name/:locationId', async (req, res) => {
     const { locationId } = req.params;
-    const { name, isGeofenceEnabled, geofenceRadius } = req.body;
+    const { name } = req.body;
 
-    // Build the update object dynamically based on the provided fields
-    const updateFields = {};
-    if (name) {
-        updateFields.name = name;
-    }
-    if (isGeofenceEnabled !== undefined) { // Check for undefined to allow setting it to `false`
-        updateFields.isGeofenceEnabled = isGeofenceEnabled;
-    }
-    if (geofenceRadius) {
-        updateFields.geofenceRadius = geofenceRadius;
-    }
-
-    // Check if there's anything to update
-    if (Object.keys(updateFields).length === 0) {
-        return res.status(400).json({ message: 'No valid fields provided for update.' });
+    if (!name) {
+        return res.status(400).json({ message: 'Missing required field: name' });
     }
 
     try {
         const updatedLocation = await NamedLocation.findByIdAndUpdate(
             locationId,
-            { $set: updateFields },
-            { new: true } // Return the updated document
+            { $set: { name: name } },
+            { new: true }
         );
 
         if (!updatedLocation) {
@@ -170,7 +156,6 @@ router.put('/name/:locationId', async (req, res) => {
         res.status(500).json({ message: 'Server error updating named location' });
     }
 });
-
 
 
 module.exports = router;
