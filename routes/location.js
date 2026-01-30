@@ -212,47 +212,33 @@ router.post('/geofence', async (req, res) => {
             }
         };
 
-        // 6. Send the notifications using the Admin SDK
-        // Prefer `sendMulticast`; fallback to `sendAll` when not available in this environment
-        let response;
-        try {
-            if (typeof admin.messaging().sendMulticast === 'function') {
-                const message = { tokens: tokens, data: payload.data };
-                response = await admin.messaging().sendMulticast(message);
-                console.log('Geofence notification results (multicast):', {
-                    successCount: response.successCount,
-                    failureCount: response.failureCount
-                });
+        // 6. Send the notifications by sending one message per token (compatible with current SDK)
+        const sendPromises = tokens.map((token) => {
+            const singleMessage = {
+                token,
+                notification: {
+                    title: notificationTitle,
+                    body: notificationBody
+                },
+                data: payload.data
+            };
+            return admin.messaging().send(singleMessage)
+                .then((resp) => ({ success: true, token, resp }))
+                .catch((err) => ({ success: false, token, error: err }));
+        });
 
-                // Log individual failures for debugging
-                if (response.failureCount > 0) {
-                    response.responses.forEach((resp, idx) => {
-                        if (!resp.success) {
-                            console.error(`Failed to send to token ${tokens[idx]}:`, resp.error);
-                        }
-                    });
-                }
-            } else {
-                // Fallback for environments where sendMulticast is unavailable
-                const messages = tokens.map(t => ({ token: t, data: payload.data }));
-                response = await admin.messaging().sendAll(messages);
-                console.log('Geofence notification results (sendAll):', {
-                    successCount: response.successCount,
-                    failureCount: response.failureCount
-                });
+        const sendResults = await Promise.all(sendPromises);
+        const successCount = sendResults.filter(r => r.success).length;
+        const failureCount = sendResults.length - successCount;
 
-                if (response.failureCount > 0) {
-                    response.responses.forEach((resp, idx) => {
-                        if (!resp.success) {
-                            console.error(`Failed to send to token ${messages[idx].token}:`, resp.error);
-                        }
-                    });
-                }
+        console.log('Geofence notification per-token results:', { successCount, failureCount });
+        sendResults.forEach((r) => {
+            if (!r.success) {
+                console.error(`Failed to send to token ${r.token}:`, r.error);
             }
-        } catch (fcmErr) {
-            console.error('FCM send error (multicast/sendAll):', fcmErr);
-            throw fcmErr; // Let the outer catch handle the response
-        }
+        });
+
+        res.status(200).json({ message: 'Geofence notification processed.', successCount, failureCount });
 
         res.status(200).json({ message: 'Geofence notification processed.', successCount: response.successCount, failureCount: response.failureCount });
 
