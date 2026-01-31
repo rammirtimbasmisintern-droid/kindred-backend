@@ -159,10 +159,6 @@ router.put('/name/:locationId', async (req, res) => {
     }
 });
 
-// --- NEW ENDPOINT ---
-// POST /location/geofence
-// Handles geofence transition events from the mobile app and sends notifications.
-// POST /location/geofence
 // --- UPDATED ENDPOINT ---
 // POST /location/geofence
 router.post('/geofence', async (req, res) => {
@@ -175,6 +171,7 @@ router.post('/geofence', async (req, res) => {
     try {
         const namedLocation = await NamedLocation.findById(geofenceId);
         if (!namedLocation) {
+            console.log(`Geofence event for unknown location ID: ${geofenceId}`);
             return res.status(404).json({ message: 'Named location not found.' });
         }
 
@@ -182,17 +179,20 @@ router.post('/geofence', async (req, res) => {
         const partner = await User.findById(namedLocation.partnerId);
 
         if (!user || !partner) {
+            console.log(`User or partner not found for geofenceId: ${geofenceId}.`);
             return res.status(200).json({ message: 'User/partner for this location no longer exist.' });
         }
 
-        // --- NEW: Save the history event ---
+        // --- Save the history event with logging ---
+        console.log(`Attempting to save history for user ${user._id} at location ${namedLocation.name}`);
         const historyEvent = new GeofenceHistory({
             userId: user._id,
             partnerId: partner._id,
             namedLocationId: namedLocation._id,
             transition: transition
         });
-        await historyEvent.save();
+        const savedEvent = await historyEvent.save();
+        console.log('Successfully saved history event:', savedEvent._id);
         // --- End of new code ---
 
         const transitionVerb = transition === 'ENTER' ? 'arrived at' : 'left';
@@ -218,17 +218,17 @@ router.post('/geofence', async (req, res) => {
         res.status(200).json({ message: 'Geofence notification processed and history saved.' });
 
     } catch (error) {
-        console.error('Error processing geofence event:', error);
+        console.error('Error in /geofence endpoint. The error could be during history save or notification send.', error);
         res.status(500).json({ message: 'Server error processing geofence event.' });
     }
 });
 
-// --- NEW ENDPOINT ---
+
 // GET /location/history/:userId
 router.get('/history/:userId', async (req, res) => {
     const { userId } = req.params;
-    const limit = parseInt(req.query.limit) || 20; // Default to 20 items
-    const page = parseInt(req.query.page) || 1; // Default to page 1
+    const limit = parseInt(req.query.limit) || 20;
+    const page = parseInt(req.query.page) || 1;
 
     try {
         const user = await User.findById(userId).select('partnerId');
@@ -243,9 +243,9 @@ router.get('/history/:userId', async (req, res) => {
                 { userId: partnerId, partnerId: userId }
             ]
         })
-        .populate('userId', 'name') // Populate the user's name
-        .populate('namedLocationId', 'name') // Populate the location's name
-        .sort({ timestamp: -1 }) // Most recent first
+        .populate('userId', 'name')
+        .populate('namedLocationId', 'name')
+        .sort({ timestamp: -1 })
         .skip((page - 1) * limit)
         .limit(limit);
 
@@ -256,6 +256,7 @@ router.get('/history/:userId', async (req, res) => {
         res.status(500).json({ message: 'Server error fetching history' });
     }
 });
+
 
 
 
