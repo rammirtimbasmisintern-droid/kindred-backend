@@ -161,8 +161,8 @@ router.put('/name/:locationId', async (req, res) => {
 // --- NEW ENDPOINT ---
 // POST /location/geofence
 // Handles geofence transition events from the mobile app and sends notifications.
+// POST /location/geofence
 router.post('/geofence', async (req, res) => {
-    // The mobile app sends GeofenceTransitionRequest -> { geofenceId, transition }
     const { geofenceId, transition } = req.body;
 
     if (!geofenceId || !transition || !['ENTER', 'EXIT'].includes(transition)) {
@@ -170,83 +170,67 @@ router.post('/geofence', async (req, res) => {
     }
 
     try {
-        // 1. Find the named location from the geofence ID
         const namedLocation = await NamedLocation.findById(geofenceId);
         if (!namedLocation) {
+            console.log(`Geofence event for unknown location ID: ${geofenceId}`);
             return res.status(404).json({ message: 'Named location not found.' });
         }
 
-        // 2. Find the user who triggered the event and their partner
         const user = await User.findById(namedLocation.userId);
         const partner = await User.findById(namedLocation.partnerId);
 
         if (!user || !partner) {
             console.log(`User or partner not found for geofenceId: ${geofenceId}. Cannot send notification.`);
-            // Return 200 OK to prevent the client from retrying a non-recoverable error.
             return res.status(200).json({ message: 'User/partner for this location no longer exist.' });
         }
 
-        // 3. Construct the notification message
         const transitionVerb = transition === 'ENTER' ? 'arrived at' : 'left';
         const notificationTitle = 'Location Update';
         const notificationBody = `${user.name} has ${transitionVerb} ${namedLocation.name}.`;
 
-        // 4. Gather the FCM tokens for both users
-        const tokens = [user.fcmToken, partner.fcmToken].filter(Boolean); // .filter(Boolean) removes null/undefined tokens
+        const tokens = [user.fcmToken, partner.fcmToken].filter(t => t && typeof t === 'string' && t.length > 0);
 
         if (tokens.length === 0) {
-            console.log(`No FCM tokens found for users ${user._id} and ${partner._id}.`);
+            console.log(`No valid FCM tokens found for users ${user._id} and ${partner._id}.`);
             return res.status(200).json({ message: 'Geofence event received, but no devices to notify.' });
         }
 
-        // 5. Define the payload for FCM
-        // The Android app's MyFirebaseMessagingService expects a "data" payload
-        const payload = {
+        const message = {
             data: {
                 title: notificationTitle,
                 body: notificationBody,
-                // You can add more custom data if the app needs it
                 type: 'location_alert',
                 geofenceId: geofenceId,
                 transition: transition
-            }
+            },
+            tokens: tokens,
         };
 
-        // 6. Send the notifications by sending one message per token (compatible with current SDK)
-        const sendPromises = tokens.map((token) => {
-            const singleMessage = {
-                token,
-                notification: {
-                    title: notificationTitle,
-                    body: notificationBody
-                },
-                data: payload.data
-            };
-            return admin.messaging().send(singleMessage)
-                .then((resp) => ({ success: true, token, resp }))
-                .catch((err) => ({ success: false, token, error: err }));
+        const response = await admin.messaging().sendEachForMulticast(message);
+        
+        console.log(`Successfully processed multicast request. Success count: ${response.successCount}, Failure count: ${response.failureCount}`);
+        
+        if (response.failureCount > 0) {
+            response.responses.forEach((resp, idx) => {
+                if (!resp.success) {
+                    console.error(`Token failed: ${tokens[idx]}, Error:`, resp.error);
+                }
+            });
+        }
+
+        // Send one final response - this fixes the bug
+        res.status(200).json({ 
+            message: 'Geofence notification processed.', 
+            successCount: response.successCount, 
+            failureCount: response.failureCount 
         });
-
-        const sendResults = await Promise.all(sendPromises);
-        const successCount = sendResults.filter(r => r.success).length;
-        const failureCount = sendResults.length - successCount;
-
-        console.log('Geofence notification per-token results:', { successCount, failureCount });
-        sendResults.forEach((r) => {
-            if (!r.success) {
-                console.error(`Failed to send to token ${r.token}:`, r.error);
-            }
-        });
-
-        res.status(200).json({ message: 'Geofence notification processed.', successCount, failureCount });
-
-        res.status(200).json({ message: 'Geofence notification processed.', successCount: response.successCount, failureCount: response.failureCount });
 
     } catch (error) {
         console.error('Error processing geofence event:', error);
         res.status(500).json({ message: 'Server error processing geofence event.' });
     }
 });
+
 
 
 module.exports = router;
