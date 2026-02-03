@@ -27,15 +27,20 @@ router.get('/:userId', async (req, res) => {
 });
 
 router.post('/:userId/item', async (req, res) => {
-    const { description } = req.body;if (!description) {
+    const { description, _id } = req.body; // <-- Extract the _id from the request body
+
+    if (!description) {
         return res.status(400).json({ message: 'Description is required' });
+    }
+    if (!_id) { // <-- Add a check for the ID
+        return res.status(400).json({ message: '_id is required' });
     }
 
     try {
         const bucketList = await getOrCreateBucketList(req.params.userId);
 
         const newItem = {
-            _id: new mongoose.Types.ObjectId(),
+            _id, // <-- Use the _id from the client
             description,
             isCompleted: false,
             createdAt: new Date()
@@ -45,8 +50,13 @@ router.post('/:userId/item', async (req, res) => {
         bucketList.markModified('items');
         await bucketList.save();
 
-        // **FIX: Return the item that was just saved from the database**
-        const savedItem = bucketList.items[bucketList.items.length - 1];
+        // Find the saved item to ensure you return the full Mongoose document
+        const savedItem = bucketList.items.find(item => item._id.toString() === _id);
+        
+        if (!savedItem) {
+             return res.status(404).json({ message: 'Could not find saved item' });
+        }
+
         res.status(201).json(savedItem);
 
     } catch (error) {
