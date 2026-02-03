@@ -3,8 +3,6 @@ const router = express.Router();
 
 const User = require("../models/User");
 
-// @route   POST /uploads/cover
-// @desc    Update a user's cover photo URL from Firebase
 router.post("/cover", async (req, res) => {
   const { userId, imageUrl } = req.body;
 
@@ -30,8 +28,6 @@ router.post("/cover", async (req, res) => {
   }
 });
 
-// @route   POST /uploads/profile
-// @desc    Update a user's profile picture URL from Firebase
 router.post("/profile", async (req, res) => {
   const { userId, imageUrl } = req.body;
 
@@ -57,8 +53,6 @@ router.post("/profile", async (req, res) => {
   }
 });
 
-// @route   POST /uploads/chat-wallpaper
-// @desc    Update chat wallpaper URL for both partners
 router.post("/chat-wallpaper", async (req, res) => {
   const { userId, imageUrl } = req.body;
 
@@ -89,8 +83,6 @@ router.post("/chat-wallpaper", async (req, res) => {
   }
 });
 
-// @route   POST /uploads/my-day
-// @desc    Add a "My Day" story with a URL from Firebase
 router.post("/my-day", async (req, res) => {
   const { userId, imageUrl } = req.body;
 
@@ -113,7 +105,6 @@ router.post("/my-day", async (req, res) => {
     user.myDay.push(newStory);
     const updatedUser = await user.save();
 
-    // Send back the updated user object
     res.json(updatedUser);
   } catch (err) {
     console.error("Error adding My Day story:", err);

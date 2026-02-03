@@ -1,6 +1,6 @@
 const mongoose = require('mongoose');
 
-// Sub-document schema for individual bucket list items
+// sub schema for individual bucket list items
 const bucketListItemSchema = new mongoose.Schema({
     description: { 
         type: String, 
@@ -20,13 +20,13 @@ const bucketListItemSchema = new mongoose.Schema({
     }
 });
 
-// Main schema for a user's bucket list
+// main schema for bucket list  
 const bucketListSchema = new mongoose.Schema({
     userId: {
         type: mongoose.Schema.Types.ObjectId,
         ref: 'User',
         required: true,
-        unique: true, // Ensures each user has only one bucket list document
+        unique: true, 
         index: true
     },
     items: [bucketListItemSchema]

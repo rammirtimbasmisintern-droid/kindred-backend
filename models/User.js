@@ -1,5 +1,3 @@
-//models/User.js
-
 const mongoose = require("mongoose");
 
 const privacySettingsSchema = new mongoose.Schema(
@@ -30,8 +28,7 @@ const myDaySchema = new mongoose.Schema(
 const userSchema = new mongoose.Schema({
   name: { type: String, required: true },
   email: { type: String, required: true, unique: true },
-  googleId: { type: String, unique: true, sparse: true }, // Added this line
-  // This field is based on your Android model
+  googleId: { type: String, unique: true, sparse: true }, 
   picture: { type: String },
   password: { type: String, required: false },
   partnerId: {
@@ -41,14 +38,11 @@ const userSchema = new mongoose.Schema({
   },
   coverPhoto: { type: String },
   myDay: { type: [myDaySchema], default: [] },
-  // --- NEW FIELDS ---
-  // Tracks the user's online status
   status: {
     type: String,
     enum: ["Online", "Offline"],
     default: "Offline",
   },
-  // Tracks the continuous daily chat streak
   streakInDays: {
     type: Number,
     default: 0,
@@ -58,7 +52,6 @@ const userSchema = new mongoose.Schema({
     required: false,
   },
   anniversary: {
-    // <-- ADD THIS
     type: Date,
     required: false,
   },
@@ -73,11 +66,11 @@ const userSchema = new mongoose.Schema({
   },
   themeName: {
     type: String,
-    default: "Sunset", // Matches the default theme in the app
+    default: "Sunset", 
   },
   chatBackground: {
     type: String,
-    default: "#13131D", // Can be a hex color or later, an image URL
+    default: "#13131D", 
   },
   location: {
     latitude: { type: Number },

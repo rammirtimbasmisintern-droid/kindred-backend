@@ -1,11 +1,10 @@
-// routes/appearance.js
 const express = require('express');
 const router = express.Router();
 const User = require('../models/User');
-const Message = require('../models/Message'); // <--1. IMPORT THE MESSAGE MODEL
+const Message = require('../models/Message'); 
 
 // @route   PUT /appearance/settings
-// @desc    Update appearance settings and create announcement
+// @desc    update app appearance and notify parter on chat
 router.put('/settings', async (req, res) => {
     const { userId, themeName, chatBackground } = req.body;
 
@@ -34,17 +33,16 @@ router.put('/settings', async (req, res) => {
         if (user.partnerId) {
             await User.updateOne({ _id: user.partnerId }, { $set: updateData });
 
-            // --- 2. CREATE THE SYSTEM MESSAGE ---
+            // system message
             const conversationId = [userId, user.partnerId].sort().join('_');
             const systemMessage = new Message({
                 conversationId: conversationId,
-                senderId: userId, // The user who made the change
-                receiverId: user.partnerId, // The other user
+                senderId: userId, 
+                receiverId: user.partnerId,
                 text: announcementText,
-                messageType: 'system' // Mark as a system message
+                messageType: 'system'
             });
             await systemMessage.save();
-            // ------------------------------------
         }
         
         const updatedUser = await User.findById(userId);

@@ -3,18 +3,13 @@ const router = express.Router();
 const User = require('../models/User');
 const mongoose = require('mongoose');
 
-// Middleware to protect the route
 const requireAuth = (req, res, next) => {
-    // This is a placeholder for your actual authentication middleware
-    // You should replace this with your JWT verification logic
     if (!req.headers.authorization) {
         return res.status(401).send('Unauthorized');
     }
     next();
 };
 
-// PUT /privacy/settings
-// Update privacy settings for a user
 router.put('/settings', requireAuth, async (req, res) => {
     const { userId, partnerLocationAccessEnabled, locationPrecision, accessDuration } = req.body;
 

@@ -1,12 +1,10 @@
 const express = require('express');
 const router = express.Router();
-const admin = require('firebase-admin'); // Import Firebase Admin to send notifications
+const admin = require('firebase-admin');
 const User = require('../models/User');
 const NamedLocation = require('../models/NamedLocation');
 const GeofenceHistory = require('../models/GeofenceHistory');
 
-// PUT /location/update
-// Updates the current user's location coordinates.
 router.put('/update', async (req, res) => {
     const { userId, latitude, longitude } = req.body;
 
@@ -19,8 +17,6 @@ router.put('/update', async (req, res) => {
         if (!user) {
             return res.status(404).json({ message: 'User not found.' });
         }
-
-        // SERVER-SIDE PRIVACY CHECK
         if (!user.privacySettings.partnerLocationAccessEnabled) {
             return res.status(200).json({
                 message: 'Location update received but not stored due to privacy settings.',
@@ -47,9 +43,6 @@ router.put('/update', async (req, res) => {
     }
 });
 
-
-// GET /location/partner/:userId
-// The single, correct implementation for fetching partner and named locations.
 router.get('/partner/:userId', async (req, res) => {
     const { userId } = req.params;
 
@@ -66,13 +59,11 @@ router.get('/partner/:userId', async (req, res) => {
             return res.status(404).json({ message: 'Partner data could not be found.' });
         }
 
-        // --- All Logic Combined ---
         const canShareLocation = partner.privacySettings.partnerLocationAccessEnabled;
 
-        // Fetch named locations for both users from the database.
         const myNamedLocations = await NamedLocation.find({ userId: user._id, partnerId: partner._id });
 
-        // Only fetch partner's named locations if they are sharing their location
+        // only fetch partner's named locations if they are sharing their location
         const partnerNamedLocations = canShareLocation
             ? await NamedLocation.find({ userId: partner._id, partnerId: user._id })
             : [];
@@ -85,8 +76,8 @@ router.get('/partner/:userId', async (req, res) => {
                 location: canShareLocation ? partner.location : null,
             },
             isLocationSharingEnabled: canShareLocation,
-            myNamedLocations: myNamedLocations, // <-- Correctly fetched data
-            partnerNamedLocations: partnerNamedLocations // <-- Correctly fetched data
+            myNamedLocations: myNamedLocations, 
+            partnerNamedLocations: partnerNamedLocations
         };
 
         res.status(200).json(response);
@@ -98,7 +89,6 @@ router.get('/partner/:userId', async (req, res) => {
 });
 
 
-// POST /location/name
 router.post('/name', async (req, res) => {
     const { userId, partnerId, name, latitude, longitude } = req.body;
     if (!userId || !partnerId || !name || latitude === undefined || longitude === undefined) {
@@ -118,7 +108,6 @@ router.post('/name', async (req, res) => {
     }
 });
 
-// DELETE /location/name/:locationId
 router.delete('/name/:locationId', async (req, res) => {
     const { locationId } = req.params;
     try {
@@ -133,7 +122,6 @@ router.delete('/name/:locationId', async (req, res) => {
     }
 });
 
-// PUT /location/name/:locationId
 router.put('/name/:locationId', async (req, res) => {
     const { locationId } = req.params;
     const { name } = req.body;
@@ -159,8 +147,6 @@ router.put('/name/:locationId', async (req, res) => {
     }
 });
 
-// --- UPDATED ENDPOINT ---
-// POST /location/geofence
 router.post('/geofence', async (req, res) => {
     const { geofenceId, transition } = req.body;
 
@@ -183,7 +169,6 @@ router.post('/geofence', async (req, res) => {
             return res.status(200).json({ message: 'User/partner for this location no longer exist.' });
         }
 
-        // --- Save the history event with logging ---
         console.log(`Attempting to save history for user ${user._id} at location ${namedLocation.name}`);
         const historyEvent = new GeofenceHistory({
             userId: user._id,
@@ -193,7 +178,6 @@ router.post('/geofence', async (req, res) => {
         });
         const savedEvent = await historyEvent.save();
         console.log('Successfully saved history event:', savedEvent._id);
-        // --- End of new code ---
 
         const transitionVerb = transition === 'ENTER' ? 'arrived at' : 'left';
         const notificationTitle = 'Location Update';
@@ -224,7 +208,6 @@ router.post('/geofence', async (req, res) => {
 });
 
 
-// GET /location/history/:userId
 router.get('/history/:userId', async (req, res) => {
     const { userId } = req.params;
     const limit = parseInt(req.query.limit) || 20;

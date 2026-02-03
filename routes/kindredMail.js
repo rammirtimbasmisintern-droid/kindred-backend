@@ -5,7 +5,7 @@ const admin = require('firebase-admin');
 const User = require('../models/User');
 const KindredMail = require('../models/KindredMail');
 
-// Schedule a new letter
+// schedule a new letter
 router.post('/schedule', async (req, res) => {
     const { senderId, subject, message, deliveryDateTime } = req.body;
 
@@ -29,7 +29,6 @@ router.post('/schedule', async (req, res) => {
 
         const savedMail = await newMail.save();
         
-        // Send FCM notification to recipient
         const recipient = await User.findById(sender.partnerId);
         if (recipient && recipient.fcmToken) {
             const scheduledDate = new Date(deliveryDateTime).toLocaleDateString();
@@ -81,12 +80,10 @@ router.post('/schedule', async (req, res) => {
     }
 });
 
-// Get all letters for a user (inbox)
 router.get('/inbox/:userId', async (req, res) => {
     try {
         const letters = await KindredMail.find({ receiverId: req.params.userId }).sort({ deliveryDateTime: -1 });
         
-        // Redact content of scheduled letters
         const processedLetters = letters.map(letter => {
             if (letter.status === 'scheduled') {
                 return { ...letter.toObject(), subject: 'Locked', message: 'This letter has not arrived yet.' };
@@ -100,7 +97,6 @@ router.get('/inbox/:userId', async (req, res) => {
     }
 });
 
-// Mark a letter as read
 router.put('/mark-as-read/:letterId', async (req, res) => {
     try {
         const letter = await KindredMail.findById(req.params.letterId);
@@ -109,7 +105,7 @@ router.put('/mark-as-read/:letterId', async (req, res) => {
         }
 
         if (letter.status === 'read') {
-            return res.status(200).json(letter); // Already read, no change needed
+            return res.status(200).json(letter); 
         }
 
         letter.status = 'read';

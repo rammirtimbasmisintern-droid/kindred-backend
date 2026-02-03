@@ -2,10 +2,9 @@ const mongoose = require('mongoose');
 
 const albumSchema = new mongoose.Schema({
     name: { type: String, required: true },
-    // A unique ID representing the partnership, so we can easily fetch all shared content.
     partnershipId: { type: String, required: true, index: true }, 
     createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
-    coverPhotoUrl: { type: String, default: null }, // The first image added can become the cover.
+    coverPhotoUrl: { type: String, default: null }, // first photo added will be the cover photo
     createdAt: { type: Date, default: Date.now }
 });
 

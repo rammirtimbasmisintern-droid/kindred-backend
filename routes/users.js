@@ -8,11 +8,9 @@ const { sendSystemUpdate } = require("../routes/chat");
 const { cleanUserObject } = require('../utils/dataCleaner');
 
 
-// @route   GET /users/:id// @desc    Get a user's public profile by their ID
-// @access  Private (or public, depending on your security model)
 router.get("/:id", async (req, res) => {
   try {
-    const user = await User.findById(req.params.id).select("-password"); // Exclude the password hash
+    const user = await User.findById(req.params.id).select("-password"); 
 
     if (!user) {
       return res.status(404).json({ msg: "User not found" });
@@ -25,9 +23,6 @@ router.get("/:id", async (req, res) => {
       );
     }
 
-    // FIX 2: Defend against bad data in coverPhoto.
-    // If coverPhoto is an array (from old buggy code), take the last item as the
-    // intended string value. This makes the API resilient.
     if (Array.isArray(user.coverPhoto)) {
       user.coverPhoto =
         user.coverPhoto.length > 0
@@ -38,7 +33,6 @@ router.get("/:id", async (req, res) => {
     res.json(cleanUserObject(user));
   } catch (err) {
     console.error(err.message);
-    // If the ID format is invalid
     if (err.kind === "ObjectId") {
       return res.status(404).json({ msg: "User not found" });
     }
@@ -46,18 +40,15 @@ router.get("/:id", async (req, res) => {
   }
 });
 
-// @route   PUT /users/profile
-// @desc    Update a user's own profile details
 router.put("/profile", async (req, res) => {
-  // Destructure all the fields from the request body
   const {
     userId,
     birthday,
     mood,
     interests,
     anniversary,
-    picture, // <-- Add this
-    coverPhoto, // <-- Add this
+    picture, 
+    coverPhoto, 
   } = req.body;
 
   if (!userId) {
@@ -73,12 +64,10 @@ router.put("/profile", async (req, res) => {
       return res.status(404).json({ error: "User not found." });
     }
 
-    // Conditionally update fields only if they are provided in the request
     if (birthday !== undefined) user.birthday = birthday;
     if (mood !== undefined) user.mood = mood;
     if (interests !== undefined) user.interests = interests;
     
-    // Add these checks for picture and coverPhoto
     if (picture !== undefined) user.picture = picture;
     if (coverPhoto !== undefined) user.coverPhoto = coverPhoto;
 
@@ -102,8 +91,6 @@ router.put("/profile", async (req, res) => {
   }
 });
 
-// @route   POST /users/delete
-// @desc    Permanently delete a user account and all associated data
 router.post("/delete", async (req, res) => {
   const { userId, password } = req.body;
 
@@ -119,8 +106,6 @@ router.post("/delete", async (req, res) => {
         .json({ error: "Your user account was not found." });
     }
 
-    // --- PASSWORD VALIDATION ---
-    // Only verify password if the user actually has one (i.e., not a Google user)
     if (user.password) {
       if (!password) {
         return res
@@ -133,9 +118,6 @@ router.post("/delete", async (req, res) => {
       }
     }
 
-    // --- CASCADE DELETE LOGIC ---
-
-    // 1. Unlink partner
     if (user.partnerId) {
       await User.updateOne(
         { _id: user.partnerId },
@@ -143,18 +125,14 @@ router.post("/delete", async (req, res) => {
       );
     }
 
-    // 2. Delete all chat messages involving the user
     const conversationIdPart = user._id.toString();
     await Message.deleteMany({
       conversationId: { $regex: conversationIdPart },
     });
 
-    // 3. Delete all invites sent by or to the user
     await Invite.deleteMany({
       $or: [{ inviterId: user._id }, { inviteeEmail: user.email }],
     });
-
-    // 4. Delete the user themselves
     await User.deleteOne({ _id: user._id });
 
     res
@@ -166,7 +144,6 @@ router.post("/delete", async (req, res) => {
   }
 });
 
-// PUT /users/privacy
 router.put("/privacy", async (req, res) => {
   const { userId, settings } = req.body;
 
@@ -198,18 +175,15 @@ router.put("/privacy", async (req, res) => {
 
     const updatedUser = await user.save();
 
-    // --- REAL-TIME UPDATE LOGIC ---
-    // If the user has a partner, send them a WebSocket message.
     if (user.partnerId) {
       sendSystemUpdate(user.partnerId.toString(), {
         type: "LOCATION_PRIVACY_UPDATED",
         payload: {
-          partnerId: user._id, // Let them know who made the change
+          partnerId: user._id,
           enabled: user.privacySettings.partnerLocationAccessEnabled,
         },
       });
     }
-    // --- END REAL-TIME UPDATE ---
 
     res.status(200).json({
       message: "Privacy settings updated successfully.",
@@ -224,23 +198,18 @@ router.put("/privacy", async (req, res) => {
 });
 
 
-// @route   POST /users/fcm-token
-// @desc    Update or register the FCM device token for a user
-// @access  Private (should be protected by authentication in a real app)
 router.post("/fcm-token", async (req, res) => {
   const { userId, token } = req.body;
 
-  // Basic validation
   if (!userId || !token) {
     return res.status(400).json({ error: "User ID and FCM token are required." });
   }
 
   try {
-    // Find the user by their ID and update their fcmToken field
     const updatedUser = await User.findByIdAndUpdate(
       userId,
-      { $set: { fcmToken: token } }, // Use $set to update the specific field
-      { new: true } // This option returns the modified document
+      { $set: { fcmToken: token } }, 
+      { new: true }
     );
 
     if (!updatedUser) {

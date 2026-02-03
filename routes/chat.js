@@ -70,7 +70,6 @@ function setupWebSocket(server, admin) {
     ws.on("message", async (message) => {
       try {
         const data = JSON.parse(message.toString());
-        // Check for the incoming message type
         const messageType = data.type;
 
         if (messageType === "TYPING_START" || messageType === "TYPING_END") {
@@ -80,7 +79,6 @@ function setupWebSocket(server, admin) {
           if (targetSocket && targetSocket.readyState === WebSocket.OPEN) {
             targetSocket.send(
               JSON.stringify({
-                // CORRECT: Use the 'messageType' variable
                 type:
                   messageType === "TYPING_START"
                     ? "PARTNER_TYPING_START"
@@ -90,7 +88,6 @@ function setupWebSocket(server, admin) {
             );
           }
         } else if (messageType === "MESSAGE_READ") {
-          // This is a read receipt from a client
           const { messageId } = data.payload;
           const updatedMessage = await Message.findByIdAndUpdate(
             messageId,
@@ -99,7 +96,6 @@ function setupWebSocket(server, admin) {
           );
 
           if (updatedMessage) {
-            // Notify the original sender that their message was read
             const senderSocket = clients.get(
               updatedMessage.senderId.toString(),
             );
@@ -113,10 +109,8 @@ function setupWebSocket(server, admin) {
             }
           }
         } else {
-          // This is a new chat message
           const { senderId, receiverId, text, _id: tempId } = data;
 
-          // --- Streak Logic (unchanged) ---
           const conversationId = [senderId, receiverId].sort().join("_");
           const sender = await User.findById(senderId);
           if (
@@ -154,33 +148,27 @@ function setupWebSocket(server, admin) {
               );
             }
           }
-          // --- End of Streak Logic ---
 
           const newMessage = new Message({
             conversationId,
             senderId,
             receiverId,
             text,
-            status: "sent", // Default to 'sent'
+            status: "sent",
           });
           await newMessage.save();
 
-          // Create the payload that will be sent back to the sender for confirmation
           const confirmationPayload = {
             ...newMessage.toObject(),
-            tempId: tempId, // Echo the client's temporary ID
+            tempId: tempId, 
           };
 
           const receiverSocket = clients.get(receiverId);
           if (receiverSocket && receiverSocket.readyState === WebSocket.OPEN) {
-            // 1. Receiver is online, so message is delivered
+            // receiver is online, so message is delivered
             newMessage.status = "delivered";
             await newMessage.save();
-
-            // 2. Send the message to the receiver
             receiverSocket.send(JSON.stringify(confirmationPayload));
-
-            // 3. Notify the original sender that the message was delivered
             ws.send(
               JSON.stringify({
                 type: "MESSAGE_DELIVERED",
@@ -188,7 +176,7 @@ function setupWebSocket(server, admin) {
               }),
             );
           } else {
-            // User is offline: Send a push notification
+            // user is offline: Send a push notification
             try {
               const receiver = await User.findById(receiverId);
               if (receiver && receiver.fcmToken) {
@@ -206,9 +194,6 @@ function setupWebSocket(server, admin) {
               console.error("Error sending FCM message:", fcmError);
             }
           }
-
-          // Finally, send the message back to the sender to confirm it was handled
-          // This allows the client to match the tempId with the final _id
           ws.send(JSON.stringify(confirmationPayload));
         }
       } catch (err) {

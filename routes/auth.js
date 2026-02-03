@@ -1,4 +1,3 @@
-// routes/auth.js
 const express = require('express');
 const router = express.Router();
 const { OAuth2Client } = require('google-auth-library');
@@ -7,17 +6,16 @@ const bcrypt = require('bcryptjs');
 const sgMail = require('@sendgrid/mail');
 const User = require('../models/User');
 const Invite = require('../models/Invite');
-const Otp = require('../models/Otp'); // <-- Import the new OTP model
+const Otp = require('../models/Otp'); 
 const { cleanUserObject } = require('../utils/dataCleaner');
 
 const client = new OAuth2Client(process.env.GOOGLE_CLIENT_ID);
 
-// --- SendGrid Setup ---
 sgMail.setApiKey(process.env.SENDGRID_API_KEY);
 
 
 // @route   POST /auth/send-otp
-// @desc    Send a registration OTP to the user's email
+// @desc    send registration OTP to user's email
 router.post('/send-otp', async (req, res) => {
     const { email } = req.body;
     if (!email) {
@@ -25,21 +23,17 @@ router.post('/send-otp', async (req, res) => {
     }
 
     try {
-        // Check if a user with this email already exists
+        // check if email already exists
         const existingUser = await User.findOne({ email });
         if (existingUser) {
             return res.status(400).json({ error: 'A user with this email already exists.' });
         }
-
-        // Generate a 6-digit OTP
         const otp = Math.floor(100000 + Math.random() * 900000).toString();
         
-        // Save OTP to the database, removing any old ones for this email
         await Otp.deleteMany({ email });
         const newOtp = new Otp({ email, otp });
         await newOtp.save();
 
-        // --- Email Content ---
         const msg = {
             from: process.env.SENDGRID_FROM_EMAIL,
             to: email,
@@ -90,7 +84,6 @@ router.post('/send-otp', async (req, res) => {
             `
         };
 
-        // Send the email
         await sgMail.send(msg);
 
         res.status(200).json({ message: 'An OTP has been sent to your email.' });
@@ -103,7 +96,7 @@ router.post('/send-otp', async (req, res) => {
 
 
 // @route   POST /auth/register
-// @desc    Register a new user with email, password, and OTP
+// @desc    register a new user with email, password, and OTP
 router.post('/register', async (req, res) => {
     const { name, email, password, otp } = req.body;
 
@@ -112,23 +105,17 @@ router.post('/register', async (req, res) => {
     }
 
     try {
-        // 1. Verify the OTP
         const otpRecord = await Otp.findOne({ email, otp });
         if (!otpRecord) {
             return res.status(400).json({ error: 'Invalid or expired OTP.' });
         }
-        
-        // 2. Check if user already exists (double-check)
         let user = await User.findOne({ email });
         if (user) {
             return res.status(400).json({ error: 'A user with this email already exists.' });
         }
-
-        // 3. Hash the password
         const salt = await bcrypt.genSalt(10);
         const hashedPassword = await bcrypt.hash(password, salt);
 
-        // 4. Create and save the new user
         user = new User({
             name,
             email,
@@ -136,10 +123,8 @@ router.post('/register', async (req, res) => {
         });
         await user.save();
         
-        // 5. Clean up the used OTP
         await Otp.deleteOne({ _id: otpRecord._id });
         
-        // 6. Issue a JWT for the new user
         const token = jwt.sign({ userId: user._id }, process.env.JWT_SECRET, { expiresIn: '7d' });
         
         const pendingInvite = await Invite.findOne({ inviteeEmail: user.email });
@@ -156,10 +141,8 @@ router.post('/register', async (req, res) => {
     }
 });
 
-
-// (The rest of your /login and /google routes remain unchanged)
 // @route   POST /auth/login
-// @desc    Login a user with email and password
+// @desc    login a user with email and password
 router.post('/login', async (req, res) => {
     const { email, password } = req.body;
 
@@ -199,7 +182,7 @@ router.post('/login', async (req, res) => {
 
 
 // @route   POST /auth/google
-// @desc    Authenticate user with Google ID token
+// @desc    authenticate user with Google ID token
 router.post('/google', async (req, res) => {
     const { idToken } = req.body;
     try {
@@ -240,7 +223,7 @@ router.post('/google', async (req, res) => {
 });
 
 // @route   POST /auth/change-password
-// @desc    Change a user's password
+// @desc    change a user's password
 router.post('/change-password', async (req, res) => {
     const { userId, currentPassword, newPassword } = req.body;
 
@@ -255,18 +238,14 @@ router.post('/change-password', async (req, res) => {
     try {
         const user = await User.findById(userId);
         
-        // Ensure user exists and has a password to change
         if (!user || !user.password) {
             return res.status(404).json({ error: 'User not found or password cannot be changed for this account.' });
         }
 
-        // Verify the current password
         const isMatch = await bcrypt.compare(currentPassword, user.password);
         if (!isMatch) {
             return res.status(400).json({ error: 'Incorrect current password.' });
         }
-
-        // Hash and save the new password
         const salt = await bcrypt.genSalt(10);
         user.password = await bcrypt.hash(newPassword, salt);
         await user.save();

@@ -6,11 +6,8 @@ const User = require("../models/User");
 const Invite = require("../models/Invite");
 const bcrypt = require('bcryptjs');
 
-// --- SendGrid Setup ---
 sgMail.setApiKey(process.env.SENDGRID_API_KEY);
 
-// @route   GET /partners/invite/status/:inviterId
-// @desc    Check if a user has a pending invite and get details
 router.get("/invite/status/:inviterId", async (req, res) => {
   try {
     const invite = await Invite.findOne({ inviterId: req.params.inviterId });
@@ -27,8 +24,6 @@ router.get("/invite/status/:inviterId", async (req, res) => {
   }
 });
 
-// @route   POST /partners/invite
-// @desc    Send a partner invitation
 router.post("/invite", async (req, res) => {
   const { inviterId, inviteeEmail } = req.body;
   try {
@@ -41,7 +36,6 @@ router.post("/invite", async (req, res) => {
     const inviter = await User.findById(inviterId);
     if (!inviter) return res.status(404).json({ error: "Inviter not found." });
 
-    // Add check to prevent inviting oneself
     if (inviter.email === inviteeEmail) {
         return res.status(400).json({ error: "You cannot send an invitation to yourself." });
     }
@@ -117,8 +111,6 @@ router.post("/invite", async (req, res) => {
   }
 });
 
-// @route   POST /partners/invite/cancel
-// @desc    Cancel a pending invitation
 router.post("/invite/cancel", async (req, res) => {
   const { inviterId } = req.body;
   try {
@@ -133,8 +125,6 @@ router.post("/invite/cancel", async (req, res) => {
   }
 });
 
-// @route   POST /partners/accept
-// @desc    Accept a partner invitation
 router.post("/accept", async (req, res) => {
   const { acceptingUserId, token } = req.body;
   try {
@@ -150,7 +140,6 @@ router.post("/accept", async (req, res) => {
       return res.status(404).json({ error: "User not found." });
     }
 
-    // --- START: NEW VALIDATION ---
     if (invite.inviterId.toString() === acceptingUserId) {
       return res.status(400).json({ error: "You cannot accept your own invitation." });
     }
@@ -158,7 +147,6 @@ router.post("/accept", async (req, res) => {
     if (invitee.email !== invite.inviteeEmail) {
       return res.status(403).json({ error: "This invitation was not meant for you." });
     }
-    // --- END: NEW VALIDATION ---
 
     inviter.partnerId = invitee._id;
     invitee.partnerId = inviter._id;
@@ -175,10 +163,8 @@ router.post("/accept", async (req, res) => {
   }
 });
 
-// @route   POST /partners/block
-// @desc    Block a partner, with password check for password-based accounts
 router.post('/block', async (req, res) => {
-    const { userId, password } = req.body; // Password is now optional in the request
+    const { userId, password } = req.body; 
 
     if (!userId) {
         return res.status(400).json({ error: 'User ID is required.' });
@@ -190,8 +176,6 @@ router.post('/block', async (req, res) => {
             return res.status(404).json({ error: 'Your user account was not found.' });
         }
 
-        // --- NEW CONDITIONAL PASSWORD VALIDATION ---
-        // Only verify password if the user actually has one (i.e., not a Google user)
         if (user.password) {
             if (!password) {
                 return res.status(400).json({ error: 'Your password is required to continue.' });
@@ -201,9 +185,6 @@ router.post('/block', async (req, res) => {
                 return res.status(400).json({ error: 'Incorrect password.' });
             }
         }
-        // If it's a Google user, we proceed without a password check.
-        // The client-side confirmation (typing "BLOCK") is the safeguard.
-        // --- END OF NEW VALIDATION ---
 
         const partnerId = user.partnerId;
         if (!partnerId) {
@@ -212,15 +193,12 @@ router.post('/block', async (req, res) => {
         
         const partner = await User.findById(partnerId);
 
-        // Break the link for both users
         user.partnerId = null;
         if (partner) {
             partner.partnerId = null;
             await partner.save();
         }
         await user.save();
-
-        // Clean up any lingering invites
         if (partner) {
             await Invite.deleteMany({ 
                 $or: [

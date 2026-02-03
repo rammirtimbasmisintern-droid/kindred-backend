@@ -10,7 +10,6 @@ const namedLocationSchema = new mongoose.Schema({
     createdAt: { type: Date, default: Date.now }
 });
 
-// Create a compound index to prevent a user from creating duplicate named locations for the same coordinates.
 namedLocationSchema.index({ userId: 1, latitude: 1, longitude: 1 }, { unique: true });
 
 module.exports = mongoose.model('NamedLocation', namedLocationSchema);

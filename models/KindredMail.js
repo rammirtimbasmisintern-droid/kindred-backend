@@ -11,10 +11,10 @@ const kindredMailSchema = new mongoose.Schema({
         enum: ['scheduled', 'delivered', 'read'],
         default: 'scheduled'
     },
-    openedAt: { type: Date } // To track when the letter was first opened
+    openedAt: { type: Date } 
 }, { timestamps: true });
 
-// Automatically updates the status of scheduled letters to 'delivered' when fetched
+//updates the status of scheduled letters to 'delivered' when fetched
 kindredMailSchema.pre('find', async function() {
     const now = new Date();
     await this.model.updateMany(

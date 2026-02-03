@@ -1,12 +1,12 @@
 const express = require("express");
 const router = express.Router();
-const admin = require("firebase-admin"); // Ensure firebase-admin is initialized in your main server file
+const admin = require("firebase-admin");
 const Album = require("../models/Album");
 const Image = require("../models/Image");
 const User = require("../models/User");
 
 // @route   POST /api/albums
-// @desc    Create a new album
+// @desc    create a new album
 router.post("/", async (req, res) => {
   const { name, userId } = req.body;
 
@@ -33,7 +33,7 @@ router.post("/", async (req, res) => {
 });
 
 // @route   GET /api/albums/:userId
-// @desc    Get all shared albums for a user
+// @desc    fetch shared albums for partners
 router.get("/:userId", async (req, res) => {
   try {
     const user = await User.findById(req.params.userId);
@@ -54,11 +54,7 @@ router.get("/:userId", async (req, res) => {
 });
 
 // @route   POST /api/albums/:albumId/images
-// @desc    Add a new image's metadata to an album
-// ... existing code ...
-
-// @route   POST /api/albums/:albumId/images
-// @desc    Add a new image's metadata to an album
+// @desc    add new image to a specific album
 router.post('/:albumId/images', async (req, res) => {
     const { imageUrl, userId, dateTaken, location } = req.body;
     const { albumId } = req.params;
@@ -86,7 +82,6 @@ router.post('/:albumId/images', async (req, res) => {
 
         const image = await newImage.save();
         
-        // As a bonus, let's set the album's cover photo if it doesn't have one
         await Album.updateOne(
             { _id: albumId, coverPhotoUrl: null },
             { $set: { coverPhotoUrl: imageUrl } }
@@ -99,7 +94,6 @@ router.post('/:albumId/images', async (req, res) => {
     }
 });
 
-// ... existing code ...
 
 // @route   GET /api/albums/:albumId/images
 // @desc    Get all images for a specific album
@@ -116,7 +110,7 @@ router.get("/:albumId/images", async (req, res) => {
 });
 
 // @route   DELETE /api/albums
-// @desc    Delete albums and their associated images
+// @desc    delete albums and the images in them
 router.delete("/", async (req, res) => {
   const { albumIds } = req.body;
 
@@ -158,7 +152,7 @@ router.delete("/", async (req, res) => {
 });
 
 // @route   DELETE /api/albums/:albumId/images
-// @desc    Delete specific images from an album
+// @desc    delete specific images from an album
 router.delete("/:albumId/images", async (req, res) => {
   const { imageIds } = req.body;
   const { albumId } = req.params;
@@ -183,21 +177,21 @@ router.delete("/:albumId/images", async (req, res) => {
         .json({ message: "No matching images found to delete." });
     }
 
-    // Check if the cover photo is being deleted
+    // check if the cover photo is being deleted
     const deletedImageUrls = imagesToDelete.map((img) => img.imageUrl);
     if (album && deletedImageUrls.includes(album.coverPhotoUrl)) {
-      // Find the most recent remaining image to set as the new cover
+      // find the most recent remaining image to set as the new cover
       const newCoverImage = await Image.findOne({
         albumId: albumId,
-        _id: { $nin: imageIds }, // Find an image NOT in the deleted list
+        _id: { $nin: imageIds }, 
       }).sort({ createdAt: -1 });
 
-      // Update the album's cover photo URL
+      // update the album's cover photo URL
       album.coverPhotoUrl = newCoverImage ? newCoverImage.imageUrl : null;
       await album.save();
     }
 
-    // Delete files from Firebase Storage
+    // delete files from Firebase Storage
     const deletionPromises = imagesToDelete.map((image) => {
       try {
         const encodedFilePath = image.imageUrl.split("/o/")[1].split("?")[0];
@@ -208,13 +202,13 @@ router.delete("/:albumId/images", async (req, res) => {
           `Failed to parse or delete file for URL: ${image.imageUrl}`,
           error,
         );
-        return Promise.resolve(); // Don't let one failure stop the process
+        return Promise.resolve();
       }
     });
 
     await Promise.all(deletionPromises);
 
-    // Delete image documents from MongoDB
+    // delete image documents from MongoDB
     await Image.deleteMany({ _id: { $in: imageIds } });
 
     res.status(200).json({ message: "Images deleted successfully." });

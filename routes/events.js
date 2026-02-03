@@ -1,4 +1,3 @@
-    // routes/events.js
 const express = require('express');
 const router = express.Router();
 const cron = require('node-cron');
@@ -6,10 +5,8 @@ const admin = require('firebase-admin');
 const User = require('../models/User');
 const Event = require('../models/Event');
 
-// Track which events have already sent reminders (in-memory cache)
 const sentReminders = new Set();
 
-// Helper function to send FCM notification
 const sendFCMNotification = async (userId, title, body, data = {}) => {
     try {
         const user = await User.findById(userId);
@@ -52,25 +49,21 @@ const sendFCMNotification = async (userId, title, body, data = {}) => {
     }
 };
 
-// Helper function to check if event is near (within 24 hours)
 const isEventNear = (eventDate, eventTime) => {
     const eventDateTime = new Date(`${eventDate}T${eventTime}:00`);
     const now = new Date();
     const diffMs = eventDateTime - now;
     const diffHours = diffMs / (1000 * 60 * 60);
     
-    return diffHours > 0 && diffHours <= 24; // Event is within 24 hours and hasn't passed
+    return diffHours > 0 && diffHours <= 24; 
 };
 
-// Helper function to format time for display
 const formatEventTime = (date, time) => {
     const dateObj = new Date(`${date}T${time}:00`);
     return dateObj.toLocaleString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
 };
 
-// Background scheduler - checks every 30 minutes for upcoming events
 const startEventReminderScheduler = () => {
-    // Run every 30 minutes: "*/30 * * * *"
     cron.schedule('*/30 * * * *', async () => {
         console.log('[Event Scheduler] Checking for upcoming events...');
         
@@ -78,16 +71,13 @@ const startEventReminderScheduler = () => {
             const events = await Event.find({ status: 'To Do' });
             
             for (const event of events) {
-                // Check if event is near and reminder hasn't been sent yet
                 if (isEventNear(event.date, event.time) && !sentReminders.has(event._id.toString())) {
                     const formattedTime = formatEventTime(event.date, event.time);
                     const notificationBody = `${event.title} is coming up at ${formattedTime}`;
                     
-                    // Get both partners from the partnership
                     const partnershipId = event.partnershipId;
                     const userIds = partnershipId.split('_');
                     
-                    // Send notification to both partners
                     for (const userId of userIds) {
                         await sendFCMNotification(
                             userId,
@@ -103,7 +93,6 @@ const startEventReminderScheduler = () => {
                         );
                     }
                     
-                    // Mark reminder as sent
                     sentReminders.add(event._id.toString());
                     console.log(`[Event Scheduler] Reminder sent for event: ${event.title}`);
                 }
@@ -116,28 +105,21 @@ const startEventReminderScheduler = () => {
     console.log('[Event Scheduler] Started - will check for events every 30 minutes');
 };
 
-// Initialize scheduler when module loads
 startEventReminderScheduler();
 
-// GET all events for a partnership
 router.get('/:userId', async (req, res) => {
     try {
         const user = await User.findById(req.params.userId);
         if (!user || !user.partnerId) return res.status(404).json({ message: 'User or partner not found.' });
         
         const partnershipId = [user._id.toString(), user.partnerId.toString()].sort().join('_');
-        const events = await Event.find({ partnershipId }).sort({ date: 1, time: 1 });
-        
-        // Background scheduler handles event reminders
-        // No need to send reminders here anymore
-        
+        const events = await Event.find({ partnershipId }).sort({ date: 1, time: 1 });        
         res.status(200).json(events);
     } catch (error) {
         res.status(500).json({ message: 'Error fetching events.', error: error.message });
     }
 });
 
-// POST a new event or task
 router.post('/', async (req, res) => {
     const { userId, type, title, description, date, time } = req.body;
     try {
@@ -156,7 +138,6 @@ router.post('/', async (req, res) => {
         });
         await newEvent.save();
         
-        // Send notification to partner about new event
         const formattedTime = formatEventTime(date, time);
         const notificationBody = `${user.name} added a new ${type.toLowerCase()}: "${title}" on ${formattedTime}`;
         
@@ -180,7 +161,6 @@ router.post('/', async (req, res) => {
     }
 });
 
-// PUT to update a task's status
 router.put('/:eventId/status', async (req, res) => {
     try {
         const { status, userId } = req.body;
@@ -191,7 +171,7 @@ router.put('/:eventId/status', async (req, res) => {
         );
         if (!updatedEvent) return res.status(404).json({ message: 'Event not found.' });
         
-        // Send notification to partner about status update
+        // send notification to partner about status update
         if (userId) {
             const user = await User.findById(userId);
             if (user && user.partnerId) {
