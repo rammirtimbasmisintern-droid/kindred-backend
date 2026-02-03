@@ -2,31 +2,39 @@ const mongoose = require('mongoose');
 
 // sub schema for individual bucket list items
 const bucketListItemSchema = new mongoose.Schema({
-    description: { 
-        type: String, 
-        required: true, 
-        trim: true 
+    // FIX 1: Explicitly define _id as a String, making it required.
+    _id: {
+        type: String,
+        required: true
     },
-    isCompleted: { 
-        type: Boolean, 
-        default: false 
+    description: {
+        type: String,
+        required: true,
+        trim: true
     },
-    createdAt: { 
-        type: Date, 
-        default: Date.now 
+    isCompleted: {
+        type: Boolean,
+        default: false
     },
-    completedAt: { 
-        type: Date 
+    createdAt: {
+        type: Date,
+        default: Date.now
+    },
+    completedAt: {
+        type: Date
     }
+}, {
+    // FIX 2: Prevent Mongoose from creating a second, automatic _id.
+    _id: false
 });
 
-// main schema for bucket list  
+// main schema for bucket list
 const bucketListSchema = new mongoose.Schema({
     userId: {
         type: mongoose.Schema.Types.ObjectId,
         ref: 'User',
         required: true,
-        unique: true, 
+        unique: true,
         index: true
     },
     items: [bucketListItemSchema]
