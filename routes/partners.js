@@ -24,6 +24,7 @@ router.get("/invite/status/:inviterId", async (req, res) => {
 
 router.post("/invite", async (req, res) => {
   const { inviterId, inviteeEmail } = req.body;
+
   try {
     const existingInvite = await Invite.findOne({ inviterId });
     if (existingInvite) {
@@ -32,8 +33,11 @@ router.post("/invite", async (req, res) => {
           "You already have a pending invite. Please cancel it before sending a new one.",
       });
     }
+
     const inviter = await User.findById(inviterId);
-    if (!inviter) return res.status(404).json({ error: "Inviter not found." });
+    if (!inviter) {
+      return res.status(404).json({ error: "Inviter not found." });
+    }
 
     if (inviter.email === inviteeEmail) {
       return res
@@ -42,65 +46,63 @@ router.post("/invite", async (req, res) => {
     }
 
     const token = uuidv4().slice(0, 8).toUpperCase();
-    const newInvite = new Invite({ inviterId, inviteeEmail, token });
-    await newInvite.save();
 
-    await transporter.sendMail({
-      from: `"Kindred" <${process.env.EMAIL_USER}>`,
-      to: inviteeEmail,
-      subject: `${inviter.name} has invited you to Kindred!`,
-      html: `
-    <div style="font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); padding: 0; margin: 0;">
-      <div style="max-width: 600px; margin: 0 auto; background: #ffffff;">
-
-        <div style="background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); padding: 40px 20px; text-align: center;">
-          <h1 style="color: #ffffff; margin: 0; font-size: 28px; font-weight: 600;">Kindred</h1>
-          <p style="color: rgba(255, 255, 255, 0.9); margin: 8px 0 0 0; font-size: 14px; letter-spacing: 1px;">YOU'VE BEEN INVITED</p>
-        </div>
-
-        <div style="padding: 40px 30px;">
-          <h2 style="color: #2d3748; margin: 0 0 16px 0; font-size: 24px; font-weight: 600;">Join Kindred!</h2>
-
-          <p style="color: #718096; margin: 0 0 8px 0; font-size: 16px;">
-            <strong style="color: #667eea;">${inviter.name}</strong> invited you.
-          </p>
-
-          <p style="color: #718096; margin: 0 0 32px 0; font-size: 16px;">
-            Use the code below.
-          </p>
-
-          <div style="background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%);
-                      border-radius: 8px; padding: 30px; text-align: center; margin: 32px 0;">
-            <p style="margin:0 0 12px 0; font-size: 14px; letter-spacing:1px;">Invitation Code</p>
-            <p style="font-size: 40px; font-weight: 700; color: #667eea; margin: 0; letter-spacing: 6px; font-family: monospace;">
-              ${token}
-            </p>
-          </div>
-
-          <div style="background:#f0f4ff; border-left:4px solid #667eea; padding:16px; border-radius:4px;">
-            <p style="margin:0; font-size:14px;">
-              1. Sign up / login<br/>
-              2. Enter code<br/>
-              3. Connect
-            </p>
-          </div>
-
-        </div>
-
-        <div style="background:#f7fafc; padding:24px; text-align:center;">
-          <p style="color:#a0aec0; font-size:12px; margin:0;">
-            © 2026 Kindred
-          </p>
-        </div>
-
-      </div>
-    </div>
-  `,
+    const newInvite = new Invite({
+      inviterId,
+      inviteeEmail,
+      token,
     });
 
+    await newInvite.save();
+
+    // RESPONSE FIRST (no waiting for email)
     res.status(200).json({
       message: `An invitation has been sent to ${inviteeEmail}.`,
-      inviteeEmail: inviteeEmail,
+      inviteeEmail,
+    });
+
+    // BACKGROUND EMAIL (fire-and-forget)
+    setImmediate(() => {
+      transporter
+        .sendMail({
+          from: `"Kindred" <${process.env.EMAIL_USER}>`,
+          to: inviteeEmail,
+          subject: `${inviter.name} has invited you to Kindred!`,
+          html: `
+          <div style="font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); padding: 0; margin: 0;">
+            <div style="max-width: 600px; margin: 0 auto; background: #ffffff;">
+
+              <div style="background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); padding: 40px 20px; text-align: center;">
+                <h1 style="color: #ffffff; margin: 0; font-size: 28px;">Kindred</h1>
+                <p style="color: rgba(255,255,255,0.9); margin: 8px 0 0 0;">YOU'VE BEEN INVITED</p>
+              </div>
+
+              <div style="padding: 40px 30px;">
+                <h2>Join Kindred!</h2>
+
+                <p><strong style="color:#667eea;">${inviter.name}</strong> invited you.</p>
+
+                <div style="margin: 32px 0; padding: 30px; text-align:center; background: linear-gradient(135deg,#f5f7fa,#c3cfe2);">
+                  <p style="margin:0 0 12px 0;">Invitation Code</p>
+                  <p style="font-size: 36px; font-weight: 700; letter-spacing: 6px; font-family: monospace;">
+                    ${token}
+                  </p>
+                </div>
+
+                <p>1. Sign up / login<br/>2. Enter code<br/>3. Connect</p>
+              </div>
+
+              <div style="padding: 20px; text-align:center; background:#f7fafc;">
+                <p style="margin:0; color:#a0aec0;">© 2026 Kindred</p>
+              </div>
+
+            </div>
+          </div>
+        `,
+        })
+        .catch((err) => {
+          console.error("Invite email failed:", err);
+        });
     });
   } catch (err) {
     console.error("Invite error:", err);

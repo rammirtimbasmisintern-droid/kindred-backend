@@ -10,6 +10,16 @@ const { cleanUserObject } = require("../utils/dataCleaner");
 const transporter = require("../utils/mailer");
 const client = new OAuth2Client(process.env.GOOGLE_CLIENT_ID);
 
+const sendMailAsync = (mailOptions) => {
+  setImmediate(async () => {
+    try {
+      await transporter.sendMail(mailOptions);
+    } catch (err) {
+      console.error("Email send failed:", err);
+    }
+  });
+};
+
 // @route   POST /auth/send-otp
 // @desc    send registration OTP to user's email
 router.post("/send-otp", async (req, res) => {
@@ -32,63 +42,46 @@ router.post("/send-otp", async (req, res) => {
     const newOtp = new Otp({ email, otp });
     await newOtp.save();
 
-    await transporter.sendMail({
+    sendMailAsync({
       from: `Kindred <${process.env.EMAIL_USER}>`,
       to: email,
       subject: "Your Kindred Verification Code",
       html: `
-        <div style="font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); padding: 0; margin: 0;">
-            <div style="max-width: 600px; margin: 0 auto; background: #ffffff;">
+    <div style="font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); padding: 0; margin: 0;">
+        <div style="max-width: 600px; margin: 0 auto; background: #ffffff;">
 
-                <!-- Header -->
-                <div style="background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); padding: 40px 20px; text-align: center;">
-                    <h1 style="color: #ffffff; margin: 0; font-size: 28px; font-weight: 600;">Kindred</h1>
-                    <p style="color: rgba(255, 255, 255, 0.9); margin: 8px 0 0 0; font-size: 14px; letter-spacing: 1px;">VERIFICATION CODE</p>
-                </div>
-
-                <!-- Main Content -->
-                <div style="padding: 40px 30px;">
-                    <h2 style="color: #2d3748; margin: 0 0 16px 0; font-size: 24px; font-weight: 600;">Welcome!</h2>
-
-                    <p style="color: #718096; margin: 0 0 24px 0; font-size: 16px; line-height: 1.6;">
-                        Thank you for signing up. To complete your registration and verify your email address, use the code below:
-                    </p>
-
-                    <!-- OTP Box -->
-                    <div style="background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%); border-radius: 8px; padding: 30px; text-align: center; margin: 32px 0;">
-                        <p style="color: #718096; margin: 0 0 12px 0; font-size: 14px; font-weight: 500; text-transform: uppercase; letter-spacing: 1px;">
-                            Your Verification Code
-                        </p>
-                        <p style="font-size: 36px; font-weight: 700; color: #667eea; margin: 0; letter-spacing: 4px; font-family: 'Courier New', monospace;">
-                            ${otp}
-                        </p>
-                    </div>
-
-                    <!-- Info -->
-                    <div style="background: #f0f4ff; border-left: 4px solid #667eea; padding: 16px; border-radius: 4px; margin: 24px 0;">
-                        <p style="color: #4a5568; margin: 0; font-size: 14px;">
-                            <strong style="color: #667eea;">⏱️ Code Expiration:</strong>
-                            This code will expire in <strong>10 minutes</strong>. Do not share it with anyone.
-                        </p>
-                    </div>
-
-                    <p style="color: #718096; margin: 24px 0 0 0; font-size: 14px; line-height: 1.6;">
-                        If you did not request this code, ignore this email or contact support.
-                    </p>
-                </div>
-
-                <!-- Footer -->
-                <div style="background: #f7fafc; padding: 24px 30px; border-top: 1px solid #e2e8f0; text-align: center;">
-                    <p style="color: #a0aec0; margin: 0; font-size: 12px; line-height: 1.6;">
-                        © 2026 Kindred. All rights reserved.<br/>
-                        <span style="color: #667eea; text-decoration: none;">Privacy Policy</span> •
-                        <span style="color: #667eea; text-decoration: none;">Terms of Service</span>
-                    </p>
-                </div>
-
+            <div style="background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); padding: 40px 20px; text-align: center;">
+                <h1 style="color: #ffffff; margin: 0; font-size: 28px;">Kindred</h1>
+                <p style="color: rgba(255,255,255,0.9); margin: 8px 0 0 0;">VERIFICATION CODE</p>
             </div>
+
+            <div style="padding: 40px 30px;">
+                <h2 style="color:#2d3748;">Welcome!</h2>
+
+                <p style="color:#718096;">
+                    Use this code to verify your account.
+                </p>
+
+                <div style="background: linear-gradient(135deg,#f5f7fa,#c3cfe2);
+                            padding: 30px; text-align:center; border-radius:8px;">
+                    <p style="font-size:14px;">Your Code</p>
+                    <p style="font-size:36px; font-weight:700; color:#667eea;">
+                        ${otp}
+                    </p>
+                </div>
+
+                <p style="font-size:13px; color:#718096;">
+                    Expires in 10 minutes.
+                </p>
+            </div>
+
+            <div style="background:#f7fafc; padding:20px; text-align:center;">
+                <p style="font-size:12px; color:#a0aec0;">© 2026 Kindred</p>
+            </div>
+
         </div>
-    `,
+    </div>
+  `,
     });
 
     res.status(200).json({ message: "An OTP has been sent to your email." });
@@ -167,12 +160,10 @@ router.post("/login", async (req, res) => {
     }
 
     if (!user.password) {
-      return res
-        .status(400)
-        .json({
-          error:
-            "This account was created with Google Sign-In. Please use that method to log in.",
-        });
+      return res.status(400).json({
+        error:
+          "This account was created with Google Sign-In. Please use that method to log in.",
+      });
     }
 
     const isMatch = await bcrypt.compare(password, user.password);
@@ -260,12 +251,9 @@ router.post("/change-password", async (req, res) => {
     const user = await User.findById(userId);
 
     if (!user || !user.password) {
-      return res
-        .status(404)
-        .json({
-          error:
-            "User not found or password cannot be changed for this account.",
-        });
+      return res.status(404).json({
+        error: "User not found or password cannot be changed for this account.",
+      });
     }
 
     const isMatch = await bcrypt.compare(currentPassword, user.password);
