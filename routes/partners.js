@@ -77,9 +77,10 @@ router.post("/invite", async (req, res) => {
                             <div style="background: #f0f4ff; border-left: 4px solid #667eea; padding: 16px; border-radius: 4px; margin: 24px 0;">
                                 <p style="color: #4a5568; margin: 0; font-size: 14px; line-height: 1.6;">
                                     <strong style="color: #667eea;">How to connect:</strong><br/>
-                                    1. Sign up or log into Kindred<br/>
-                                    2. Enter the invitation code above<br/>
-                                    3. Start sharing memories together!
+                                    1. Download the Kindred app by clicking: <a href="${process.env.APK_LINK}" style="color: #667eea; text-decoration: none; font-weight: 600;">Download Kindred</a><br/>
+                                    2. Sign up or log into Kindred<br/>
+                                    3. Enter the invitation code above<br/>
+                                    4. Start sharing memories together!
                                 </p>
                             </div>
                             
