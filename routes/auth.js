@@ -7,7 +7,7 @@ const User = require("../models/User");
 const Invite = require("../models/Invite");
 const Otp = require("../models/Otp");
 const { cleanUserObject } = require("../utils/dataCleaner");
-const transporter = require("../utils/mailer");
+const resend = require("../utils/mailer");
 const client = new OAuth2Client(process.env.GOOGLE_CLIENT_ID);
 
 const sendMailAsync = (payload) => {
