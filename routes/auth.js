@@ -10,13 +10,11 @@ const { cleanUserObject } = require("../utils/dataCleaner");
 const transporter = require("../utils/mailer");
 const client = new OAuth2Client(process.env.GOOGLE_CLIENT_ID);
 
-const sendMailAsync = (mailOptions) => {
-  setImmediate(async () => {
-    try {
-      await transporter.sendMail(mailOptions);
-    } catch (err) {
-      console.error("Email send failed:", err);
-    }
+const sendMailAsync = (payload) => {
+  setImmediate(() => {
+    resend.emails
+      .send(payload)
+      .catch((err) => console.error("Resend email failed:", err));
   });
 };
 
@@ -24,67 +22,58 @@ const sendMailAsync = (mailOptions) => {
 // @desc    send registration OTP to user's email
 router.post("/send-otp", async (req, res) => {
   const { email } = req.body;
+
   if (!email) {
     return res.status(400).json({ error: "Email is required." });
   }
 
   try {
-    // check if email already exists
     const existingUser = await User.findOne({ email });
     if (existingUser) {
-      return res
-        .status(400)
-        .json({ error: "A user with this email already exists." });
+      return res.status(400).json({ error: "A user with this email already exists." });
     }
+
     const otp = Math.floor(100000 + Math.random() * 900000).toString();
 
     await Otp.deleteMany({ email });
-    const newOtp = new Otp({ email, otp });
-    await newOtp.save();
+    await new Otp({ email, otp }).save();
+
+    res.status(200).json({ message: "An OTP has been sent to your email." });
 
     sendMailAsync({
-      from: `Kindred <${process.env.EMAIL_USER}>`,
+      from: `Kindred <${process.env.RESEND_FROM_EMAIL}>`,
       to: email,
       subject: "Your Kindred Verification Code",
       html: `
-    <div style="font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); padding: 0; margin: 0;">
-        <div style="max-width: 600px; margin: 0 auto; background: #ffffff;">
+        <div style="font-family:Segoe UI,Tahoma,Geneva,Verdana,sans-serif;background:linear-gradient(135deg,#667eea,#764ba2);padding:0;margin:0;">
+          <div style="max-width:600px;margin:0 auto;background:#fff;">
 
-            <div style="background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); padding: 40px 20px; text-align: center;">
-                <h1 style="color: #ffffff; margin: 0; font-size: 28px;">Kindred</h1>
-                <p style="color: rgba(255,255,255,0.9); margin: 8px 0 0 0;">VERIFICATION CODE</p>
+            <div style="background:linear-gradient(135deg,#667eea,#764ba2);padding:40px 20px;text-align:center;">
+              <h1 style="color:#fff;margin:0;font-size:28px;">Kindred</h1>
+              <p style="color:rgba(255,255,255,0.9);margin:8px 0 0;">VERIFICATION CODE</p>
             </div>
 
-            <div style="padding: 40px 30px;">
-                <h2 style="color:#2d3748;">Welcome!</h2>
+            <div style="padding:40px 30px;">
+              <h2>Welcome</h2>
+              <p>Use this code to verify your account.</p>
 
-                <p style="color:#718096;">
-                    Use this code to verify your account.
-                </p>
+              <div style="background:linear-gradient(135deg,#f5f7fa,#c3cfe2);padding:30px;text-align:center;border-radius:8px;">
+                <p>Your Code</p>
+                <p style="font-size:36px;font-weight:700;color:#667eea;">${otp}</p>
+              </div>
 
-                <div style="background: linear-gradient(135deg,#f5f7fa,#c3cfe2);
-                            padding: 30px; text-align:center; border-radius:8px;">
-                    <p style="font-size:14px;">Your Code</p>
-                    <p style="font-size:36px; font-weight:700; color:#667eea;">
-                        ${otp}
-                    </p>
-                </div>
-
-                <p style="font-size:13px; color:#718096;">
-                    Expires in 10 minutes.
-                </p>
+              <p style="font-size:13px;color:#718096;">Expires in 10 minutes.</p>
             </div>
 
-            <div style="background:#f7fafc; padding:20px; text-align:center;">
-                <p style="font-size:12px; color:#a0aec0;">© 2026 Kindred</p>
+            <div style="background:#f7fafc;padding:20px;text-align:center;">
+              <p style="font-size:12px;color:#a0aec0;">© 2026 Kindred</p>
             </div>
 
+          </div>
         </div>
-    </div>
-  `,
+      `,
     });
 
-    res.status(200).json({ message: "An OTP has been sent to your email." });
   } catch (err) {
     console.error("Send OTP error:", err);
     res.status(500).send("Server Error");

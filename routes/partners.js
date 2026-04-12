@@ -4,7 +4,7 @@ const { v4: uuidv4 } = require("uuid");
 const User = require("../models/User");
 const Invite = require("../models/Invite");
 const bcrypt = require("bcryptjs");
-const transporter = require("../utils/mailer");
+const resend = require("../utils/mailer");
 
 router.get("/invite/status/:inviterId", async (req, res) => {
   try {
@@ -55,17 +55,15 @@ router.post("/invite", async (req, res) => {
 
     await newInvite.save();
 
-    // RESPONSE FIRST (no waiting for email)
     res.status(200).json({
       message: `An invitation has been sent to ${inviteeEmail}.`,
       inviteeEmail,
     });
 
-    // BACKGROUND EMAIL (fire-and-forget)
     setImmediate(() => {
-      transporter
-        .sendMail({
-          from: `"Kindred" <${process.env.EMAIL_USER}>`,
+      resend.emails
+        .send({
+          from: "Kindred <onboarding@resend.dev>",
           to: inviteeEmail,
           subject: `${inviter.name} has invited you to Kindred!`,
           html: `
