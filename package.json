@@ -22,7 +22,7 @@
     "mongoose": "^9.1.4",
     "multer": "^2.0.2",
     "node-cron": "^4.2.1",
-    "nodemailer": "^7.0.12",
+    "nodemailer": "^7.0.13",
     "uuid": "^13.0.0",
     "ws": "^8.19.0"
   }
