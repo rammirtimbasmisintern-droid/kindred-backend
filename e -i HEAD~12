@@ -1,0 +1,47 @@
+[33m6a5241c[m[33m ([m[1;36mHEAD[m[33m -> [m[1;32mmain[m[33m)[m commit
+[33m3079dd4[m[33m ([m[1;31morigin/main[m[33m)[m added apk link  on invitation gmail
+[33mca0d4f2[m reverted to sendgrid
+[33mcf26e12[m fix import not added
+[33m4d5ec98[m transitioned to resend
+[33m9aea43c[m added additional smtp config
+[33m08db060[m added fire and forget  archi for mail  sending
+[33m51a83ab[m transitioned from sendgrid  to  nodemailer
+[33m7f2f056[m fixess
+[33m384d19b[m fixes
+[33mb80f514[m bug fixes on bucket list
+[33m4c24440[m added logging
+[33m88225ed[m added geofence history
+[33mbd48c9b[m test
+[33m8c13587[m fix 2
+[33m8a0b8e1[m fix
+[33m16dd1d2[m fix
+[33m8843e36[m geofence initial
+[33m7de9927[m revert
+[33m646ac43[m fix bugs
+[33mc214ed0[m bug fixes
+[33m524b400[m added comprehensive statuses
+[33md215eb9[m added message status
+[33mbc71da0[m fixed api endpoint mismatch
+[33m50fd05e[m fix
+[33m231193d[m bug fixes
+[33m83a0f84[m added kinspace
+[33m2de5078[m bug fixes
+[33mcf20a46[m added fcm notiification for tasks
+[33m06926c2[m added tasks and notif  service
+[33me8b30db[m added initial events features
+[33m8f8ed6a[m bug fixess
+[33mfc828e5[m bug fixes
+[33m354e5cd[m bug fixes
+[33mb0df6b8[m added real time notificatiion forchat messages
+[33m31c4085[m added upload handling of profile and cover imgs
+[33m99617ca[m fix
+[33m4599195[m used sendgrid
+[33m95396c9[m bug fixes
+[33m6fae879[m optimized auth and permission process
+[33me322129[m enhanced email template
+[33m7e47ad5[m fixed fcm token not being received bug
+[33m08a1621[m Regenerate lockfile for Railway deployment
+[33m36090fa[m ready for render hosting
+[33m0b53283[m Fix package-lock for Railway npm ci
+[33mdf03330[m Add start script for Railway
+[33m3e8e25c[m Initial commit
